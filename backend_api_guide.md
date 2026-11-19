@@ -851,20 +851,20 @@ Se exige al menos una bombona y máximo 20 en total. No se aceptan campos extras
 }
 ```
 
-El asset se organiza en Cloudinary por entorno/comunidad/jornada con `public_id` aleatorio, sin PII y con `overwrite=false`. La descarga privada valida primero el scoping y devuelve una URL `authenticated` firmada y temporal (5 minutos). La URL firmada es compartible mientras no expire. Mongo conserva el localizador, no los bytes.
+El asset se organiza en Cloudinary por entorno/comunidad/jornada con `public_id` aleatorio, sin PII y con `overwrite=false`. La visualización privada valida primero el scoping y devuelve una URL `authenticated` firmada y temporal (5 minutos) que se usa como `src` de la imagen en el modal administrativo; no fuerza descarga. La URL firmada es compartible mientras no expire. Mongo conserva el localizador, no los bytes.
 
 La retención predeterminada es 60 días (`COMPROBANTE_RETENTION_DAYS`). El script `pnpm run bombonas:cleanup` funciona en simulación por defecto; solo `--apply` elimina assets vencidos de Cloudinary y después marca el comprobante como no disponible, conservando el registro del pago. No se ejecuta automáticamente hasta configurar un scheduler de despliegue.
 
-La integración usa la subida firmada del SDK oficial y no usa `unsigned upload preset` ni funciones de token delivery de pago. El plan Cloudinary Free publica una cuota de 25 créditos al mes compartida entre almacenamiento, transformaciones y ancho de banda; una descarga privada puede consumir más ancho de banda que una entrega CDN estándar. Revisa la cuota en Cloudinary antes del despliegue.
+La integración usa la subida firmada del SDK oficial y no usa `unsigned upload preset` ni funciones de token delivery de pago. El plan Cloudinary Free publica una cuota de 25 créditos al mes compartida entre almacenamiento, transformaciones y ancho de banda; una entrega privada puede consumir más ancho de banda que una entrega CDN estándar. Revisa la cuota en Cloudinary antes del despliegue.
 
-> **Escaneo de malware diferido:** el backend valida formato/firma, pero no ejecuta antivirus. Cloudinary ofrece el add-on Perception Point con moderación asíncrona; no está configurado y debe confirmarse precio/disponibilidad antes de contratarlo. Hasta entonces, mantener la política de formatos y descarga privada.
+> **Escaneo de malware diferido:** el backend valida formato/firma, pero no ejecuta antivirus. Cloudinary ofrece el add-on Perception Point con moderación asíncrona; no está configurado y debe confirmarse precio/disponibilidad antes de contratarlo. Hasta entonces, mantener la política de formatos y visualización privada.
 
 ### 10.4 Consulta y revisión de pagos
 
 - `GET /bombonas/pagos?page=1&limit=20&comunidadId=<id>&jornadaId=<id>&estado=pendiente|verificado|rechazado&calle=<texto>&search=<texto>`: listado paginado; `limit` máximo 100. `calle` aplica coincidencia exacta (1–120 caracteres) después del scoping por rol. La búsqueda escapa regex; el jefe solo consulta su comunidad.
 - `GET /bombonas/pagos/calles?jornadaId=<id>`: devuelve las calles con pagos registrados en la jornada, únicas, sin vacíos y ordenadas alfabéticamente en español. Requiere `admin` o jefe de la comunidad de la jornada; un jefe de otra comunidad recibe `403 FORBIDDEN` y una jornada inexistente `404 JORNADA_NOT_FOUND`. Respuesta: `{ "calles": ["Avenida 1", "Calle 2", "Principal"] }`. La ruta se declara antes de `/pagos/:id` para que `calles` no se interprete como un ID.
 - `GET /bombonas/pagos/:id`: detalle sin URL de Cloudinary ni identificadores internos del asset.
-- `GET /bombonas/pagos/:id/comprobante`: devuelve `{ "url": "<URL firmada>", "expiraEn": "<fecha ISO>" }` con `Cache-Control: private, no-store`; vence en 5 minutos. Solo admin global o jefe de esa comunidad. El cliente abre la URL firmada en navegación separada para evitar cargarla como XHR cross-origin.
+- `GET /bombonas/pagos/:id/comprobante`: devuelve `{ "url": "<URL firmada>", "expiraEn": "<fecha ISO>" }` con `Cache-Control: private, no-store`; vence en 5 minutos. Solo admin global o jefe de esa comunidad. El cliente usa la URL firmada como `src` de una imagen dentro de un modal; no abre pestaña nueva ni fuerza descarga. La URL se firma sin `attachment` para permitir la visualización inline.
 - `PATCH /bombonas/pagos/:id/revision`: `{ "estado": "verificado" }` o `{ "estado": "rechazado", "motivoRechazo": "La referencia no coincide con el comprobante." }`. Solo pagos `pendiente`; repetir el mismo estado final es idempotente; intentar el estado opuesto responde `409 PAGO_YA_REVISADO`.
 
 ### 10.5 Límites y errores relevantes

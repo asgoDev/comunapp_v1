@@ -1,7 +1,7 @@
 # MEMORY.md — ComunApp v1
 
 > Memoria inter-sprint. Actualizar al cerrar cada sprint o cambio relevante.
-> **Última actualización:** 2026-11-10 · Pantalla administrativa Jornadas/Bombonas integrada.
+> **Última actualización:** 2026-11-16 · Comprobante de Bombonas visible en modal ampliado.
 
 ---
 
@@ -19,7 +19,7 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 | `JEFE_COMUNIDAD` | Su comunidad; lectura de habitantes; gestiona `LIDER_CALLE` |
 | `LIDER_CALLE` | Su comunidad + su calle; CRUD de habitantes de su calle |
 
-## Estado actual (2026-11-10)
+## Estado actual (2026-11-16)
 
 - **Auth:** login por email/cédula, refresh con rotación atómica y `jti`, logout con blacklist, `/me`, cookies `httpOnly` + access token en body, rate limiting. El refresh solo viaja por cookie; el frontend mantiene el access en memoria (R-03 resuelto).
 - **Usuarios:** CRUD con scoping para `JEFE_COMUNIDAD` (solo `LIDER_CALLE` de su comunidad), soft delete, cédula inmutable.
@@ -28,8 +28,8 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - **Bombonas (backend):** jornadas por comunidad, una activa por comunidad, casas agrupadas por calle, precios en céntimos, registro idempotente y revisión. Comprobantes JPG/PNG a Cloudinary `authenticated`; Mongo guarda URL/metadatos, no bytes. Requiere Mongo replica set/sharded. Desde 2026-11-10 `GET /pagos` acepta filtro exacto `calle` y `GET /pagos/calles?jornadaId=` devuelve las calles de la jornada con scoping.
 - **Dashboard:** métricas por rol. **Auditoría:** logs de escritura (solo admin). **Perfil:** datos propios y cambio de contraseña.
 - **Frontend:** temas por variables CSS (`default`, `emerald`, `matrix`), layout responsive, TanStack Query, RHF+Zod, toasts y export PDF. Auth sin persistencia; la ruta pública Bombonas evita bootstrap de sesión, usa cliente sin Authorization, consume jornada real, agrupa calle/casa, optimiza JPG/PNG y envía con idempotencia.
-- **Jornadas/Bombonas admin:** nueva ruta `/jornadas/bombonas` protegida por `RoleRoute` (`admin`, `JEFE_COMUNIDAD`). Sidebar con grupo expandible; admin elige comunidad y jefe queda fijo a la suya. Crear/cerrar jornada en modales reutilizables, tarjeta de jornada con enlace público copiable, filtros server-side estado/calle/búsqueda, tabla paginada y detalle de pago con URL firmada y revisión. Precios solo lectura.
-- **Pruebas:** backend 47/47 (`pnpm test`); frontend 29/29 (`pnpm test` con Vite SSR) y `pnpm build` correcto (518 módulos). Falta probar upload con Cloudinary real y el flujo administrativo completo contra Mongo/backend; el build conserva warnings preexistentes de Browserslist/chunk.
+- **Jornadas/Bombonas admin:** nueva ruta `/jornadas/bombonas` protegida por `RoleRoute` (`admin`, `JEFE_COMUNIDAD`). Sidebar con grupo expandible; admin elige comunidad y jefe queda fijo a la suya. Crear/cerrar jornada en modales reutilizables, tarjeta de jornada con enlace público copiable, filtros server-side estado/calle/búsqueda, tabla paginada y detalle de pago con comprobante visible en modal ampliado y revisión. Precios solo lectura.
+- **Pruebas:** backend 47/47 (`pnpm test`); frontend 32/32 (`pnpm test` con Vite SSR) y `pnpm build` correcto (520 módulos). El usuario confirmó la subida real a Cloudinary; falta completar el flujo administrativo contra Mongo/backend. El build conserva warnings preexistentes de Browserslist/chunk.
 
 ## Decisiones vigentes
 
@@ -43,6 +43,7 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - El refresh solo viaja por cookie `HttpOnly`; el frontend no persiste tokens. En iOS cross-site sin cookie se exige login al expirar el access token (decisión aprobada del usuario).
 - R-03 backend/frontend debe desplegarse en una sola ventana; el backend cookie-only no es compatible con el frontend anterior.
 - Jornadas/Bombonas admin: `admin` elige comunidad en la UI; `JEFE_COMUNIDAD` queda fijo a la suya y el payload de creación omite `comunidad` (el backend la deriva). Los precios se muestran en solo lectura; editar precios e historial quedan como deuda (R-34/R-35).
+- Comprobante de Bombonas: la URL firmada se muestra inline en un modal ampliado; no se abre pestaña nueva ni se fuerza descarga. La firma omite `attachment` y conserva TTL de 5 minutos y scoping (R-30).
 - Las rutas nuevas usan `RoleRoute`; las guardas antiguas con toast en render no se refactorizaron en este sprint (R-07/R-36).
 - `backend_api_guide.md` y `README.md` fueron reescritos y sincronizados el 2026-11-04; la verdad sigue siendo el código.
 

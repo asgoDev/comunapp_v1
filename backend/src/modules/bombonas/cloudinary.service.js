@@ -196,11 +196,11 @@ class CloudinaryService {
     configure();
     const expiresAt = Math.floor(Date.now() / 1000) + PRIVATE_DELIVERY_URL_TTL_SECONDS;
     try {
+      // Sin attachment: la URL debe poder usarse como src de una imagen en el modal.
       const url = cloudinary.utils.private_download_url(publicId, format, {
         resource_type: "image",
         type: "authenticated",
         expires_at: expiresAt,
-        attachment: true,
       });
       return { url: validateDownloadUrl(url), expiresAt: new Date(expiresAt * 1000) };
     } catch (error) {

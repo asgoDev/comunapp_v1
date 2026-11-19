@@ -71,7 +71,7 @@ describe("CloudinaryService — almacenamiento privado", () => {
     assert.equal("buffer" in result, false);
   });
 
-  it("genera acceso autenticado temporal como attachment", async (t) => {
+  it("genera acceso autenticado temporal para visualización inline", async (t) => {
     configureTestEnvironment();
     let capturedOptions;
     t.mock.method(cloudinary.utils, "private_download_url", (_publicId, _format, options) => {
@@ -87,7 +87,7 @@ describe("CloudinaryService — almacenamiento privado", () => {
 
     assert.equal(capturedOptions.type, "authenticated");
     assert.equal(capturedOptions.resource_type, "image");
-    assert.equal(capturedOptions.attachment, true);
+    assert.equal("attachment" in capturedOptions, false);
     assert.ok(capturedOptions.expires_at >= Math.floor(before / 1000) + 299);
     assert.ok(capturedOptions.expires_at <= Math.floor(before / 1000) + 301);
     assert.equal(result.url.startsWith("https://api.cloudinary.com/"), true);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import toast from 'react-hot-toast';
@@ -42,12 +42,18 @@ const EstadoBadge = ({ estado }) => {
   );
 };
 
-function PagoDetalleContenido({ pagoId, comunidadNombre, onRevisionExitosa }) {
+function PagoDetalleContenido({
+  pagoId,
+  comunidadNombre,
+  onRevisionExitosa,
+  onPreviewComprobante,
+}) {
   const { data: pago, isLoading, isError, refetch } = usePago(pagoId);
   const comprobanteUrl = useComprobanteUrl();
   const review = useReviewPago();
-  const [enlaceBloqueado, setEnlaceBloqueado] = useState('');
   const [mostrarRechazo, setMostrarRechazo] = useState(false);
+  const activeRef = useRef(true);
+  const pagoIdRef = useRef(pagoId);
   const {
     register,
     handleSubmit,
@@ -59,7 +65,17 @@ function PagoDetalleContenido({ pagoId, comunidadNombre, onRevisionExitosa }) {
   });
 
   useEffect(() => {
-    setEnlaceBloqueado('');
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    pagoIdRef.current = pagoId;
+  }, [pagoId]);
+
+  useEffect(() => {
     setMostrarRechazo(false);
     reset({ motivoRechazo: '' });
   }, [pagoId, reset]);
@@ -100,25 +116,19 @@ function PagoDetalleContenido({ pagoId, comunidadNombre, onRevisionExitosa }) {
     }
   };
 
-  const abrirComprobante = async () => {
+  const verComprobante = async () => {
     try {
       const data = await comprobanteUrl.mutateAsync(pagoId);
+      if (!activeRef.current || pagoIdRef.current !== pagoId) return;
+
       if (!data?.url) {
         toast.error('No se recibió un enlace válido para el comprobante.');
         return;
       }
 
-      const nuevaVentana = window.open('', '_blank');
-      if (!nuevaVentana) {
-        setEnlaceBloqueado(data.url);
-        toast.error('El navegador bloqueó la pestaña. Use el enlace alternativo.');
-        return;
-      }
-
-      nuevaVentana.opener = null;
-      nuevaVentana.location.href = data.url;
-      setEnlaceBloqueado('');
+      onPreviewComprobante(data.url);
     } catch (error) {
+      if (!activeRef.current || pagoIdRef.current !== pagoId) return;
       toast.error(getBombonaErrorMessage(error));
     }
   };
@@ -242,10 +252,10 @@ function PagoDetalleContenido({ pagoId, comunidadNombre, onRevisionExitosa }) {
             <Button
               type="button"
               variant="outline"
-              onClick={abrirComprobante}
+              onClick={verComprobante}
               loading={comprobanteUrl.isPending}
               disabled={comprobanteUrl.isPending}
-              icon={<Icon name="open_in_new" size="18px" />}
+              icon={<Icon name="visibility" size="18px" />}
             >
               Ver comprobante
             </Button>
@@ -256,20 +266,8 @@ function PagoDetalleContenido({ pagoId, comunidadNombre, onRevisionExitosa }) {
           </p>
         )}
 
-        {enlaceBloqueado && (
-          <a
-            href={enlaceBloqueado}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-sm inline-flex items-center gap-xs rounded-lg border border-primary/30 bg-primary/5 px-md py-2 text-label-lg font-semibold text-primary hover:bg-primary/10"
-          >
-            <Icon name="open_in_new" size="18px" />
-            Abrir comprobante en una pestaña nueva
-          </a>
-        )}
-
         <p className="mt-xs text-label-sm text-on-surface-variant">
-          El enlace es temporal y vence en 5 minutos.
+          La imagen se carga mediante un enlace temporal que vence en 5 minutos.
         </p>
       </section>
 
@@ -358,13 +356,54 @@ export default function PagoDetalleModal({
   comunidadNombre,
   onRevisionExitosa,
 }) {
+  const [comprobantePreviewUrl, setComprobantePreviewUrl] = useState('');
+
+  useEffect(() => {
+    setComprobantePreviewUrl('');
+  }, [isOpen, pagoId]);
+
+  const cerrarDetalle = () => {
+    setComprobantePreviewUrl('');
+    onClose();
+  };
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Detalle del pago" icon="receipt_long" size="lg">
-      <PagoDetalleContenido
-        pagoId={pagoId}
-        comunidadNombre={comunidadNombre}
-        onRevisionExitosa={onRevisionExitosa}
-      />
-    </Modal>
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={cerrarDetalle}
+        title="Detalle del pago"
+        icon="receipt_long"
+        size="lg"
+        closeOnEscape={!comprobantePreviewUrl}
+      >
+        <PagoDetalleContenido
+          pagoId={pagoId}
+          comunidadNombre={comunidadNombre}
+          onRevisionExitosa={onRevisionExitosa}
+          onPreviewComprobante={setComprobantePreviewUrl}
+        />
+      </Modal>
+
+      <Modal
+        isOpen={isOpen && Boolean(comprobantePreviewUrl)}
+        onClose={() => setComprobantePreviewUrl('')}
+        title="Comprobante de pago"
+        icon="image"
+        size="xl"
+      >
+        <div className="flex items-center justify-center">
+          <img
+            src={comprobantePreviewUrl}
+            alt="Comprobante de pago ampliado"
+            className="max-h-[70vh] w-auto max-w-full rounded-lg object-contain"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+        <p className="mt-sm text-center text-label-sm text-on-surface-variant">
+          Vista ampliada del comprobante.
+        </p>
+      </Modal>
+    </>
   );
 }

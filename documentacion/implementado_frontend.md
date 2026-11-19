@@ -5,6 +5,22 @@
 
 ---
 
+## 2026-11-16 — Bombonas: vista previa del comprobante en modal ampliado
+
+- **Objetivo:** reemplazar la apertura del comprobante en pestaña nueva por una vista previa ampliada dentro de la pantalla administrativa, sin forzar descarga.
+- **Archivos:** `frontend/src/pages/Jornadas/components/PagoDetalleModal.jsx`; `frontend/src/components/ui/Modal.jsx`; `conocimiento_front.md`; `documentacion/implementado_frontend.md`.
+- **Cambios:**
+  - El botón **“Ver comprobante”** conserva su texto y ahora usa el icono `visibility`; obtiene la URL firmada y la pasa a un segundo `Modal`.
+  - La vista previa usa `size="xl"`, imagen `object-contain` con `max-h-[70vh]` y `referrerPolicy="no-referrer"`.
+  - Se eliminaron `window.open`, el estado `enlaceBloqueado` y el enlace alternativo de pestaña nueva.
+  - `Modal` acepta `closeOnEscape` (por defecto `true`) y el tamaño `xl`. El modal de detalle desactiva Escape mientras la vista previa está abierta, para que Escape cierre solo la imagen.
+  - La respuesta tardía de la firma se ignora si el detalle se desmontó o cambió el `pagoId`, evitando abrir un comprobante obsoleto.
+  - La nota del comprobante ahora indica que la imagen usa un enlace temporal de 5 minutos.
+- **Verificación:** `frontend/pnpm test` → 32/32 OK; `frontend/pnpm build` → 520 módulos, 0 errores. Persisten los warnings preexistentes de Browserslist y chunk >500 kB. Falta prueba visual manual con un comprobante real.
+- **Riesgos:** la URL firmada sigue siendo compartible durante 5 minutos (R-30); el navegador puede conservar la imagen en caché tras el vencimiento. No hay descarga forzada ni navegación a un origen externo.
+
+---
+
 ## 2026-11-11 — Pago público de Bombonas: reordenamiento responsive
 
 - **Objetivo:** en móvil, mover “Datos del pago” y el botón “Registrar solicitud” al final, después del resumen y Pago Móvil, sin alterar el layout de escritorio y sin duplicar JSX.
@@ -55,7 +71,7 @@
   - `Modal` reutilizable con portal, Escape, bloqueo de scroll, foco inicial/restaurado y `aria-modal`. Crear/cerrar jornada y detalle de pago lo reutilizan.
   - Crear jornada: RHF+Zod con precios de máximo dos decimales y Pago Móvil; `409 JORNADA_ACTIVA_EXISTENTE` cierra el modal e invalida la jornada activa. Cerrar jornada pide motivo opcional y advierte que el formulario público dejará de recibir pagos.
   - Tabla solo de la jornada activa; filtros server-side por estado, calle (`/pagos/calles`) y búsqueda; `placeholderData` conserva la página anterior solo dentro de la misma jornada; fila y botón accesible abren el detalle.
-  - Detalle: datos del pago, cantidades, precios snapshot, revisión y comprobante con URL firmada abierta en pestaña nueva + enlace alternativo si el navegador bloquea. Verificar/rechazar con motivo (Zod) e invalidación del listado/detalle; `PAGO_YA_REVISADO` refresca el estado.
+  - Detalle: datos del pago, cantidades, precios snapshot, revisión y comprobante con URL firmada (en esa entrega se abría en pestaña nueva; desde el 2026-11-16 se muestra en modal ampliado). Verificar/rechazar con motivo (Zod) e invalidación del listado/detalle; `PAGO_YA_REVISADO` refresca el estado.
   - `formatVES` se extrajo a `utils/currency.js`; `TIPOS_BOMBONA` quedó en un único origen (`utils/bombonaAdmin.js`) y la página pública lo importa.
 - **Verificación:** `frontend/pnpm test` → 29/29 OK (11 nuevas de helpers, servicio autenticado y validaciones); `frontend/pnpm build` → 518 módulos, 0 errores; `git diff --check` sin errores de whitespace. Persisten warnings preexistentes de Browserslist y chunk >500 kB. No se ejecutó prueba manual con backend/Mongo ni subida real a Cloudinary.
 - **Riesgos / pendientes:** R-34 edición de precios, R-35 historial de jornadas y R-36 migración de guardas a `RoleRoute` quedan registrados. La validación frontend es UX; scoping, precios y revisión siguen siendo autoritativos en backend.

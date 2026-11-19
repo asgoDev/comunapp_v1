@@ -56,7 +56,7 @@ Variables de entorno del backend (solo nombres):
 
 `PORT`, `NODE_ENV`, `MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_EXPIRES`, `JWT_REFRESH_EXPIRES`, `FRONTEND_URL`, `RENDER`, `SEED_NOMBRE`, `SEED_APELLIDO`, `SEED_CEDULA`, `SEED_EMAIL`, `SEED_PASSWORD`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_UPLOAD_TIMEOUT_MS`, `COMPROBANTE_RETENTION_DAYS`.
 
-Las credenciales Cloudinary solo se configuran en el entorno backend. Según la documentación actual, el plan Free incluye 25 créditos al mes compartidos entre almacenamiento, transformaciones y ancho de banda; revisa el consumo/cuota vigente en la [consola](https://cloudinary.com/documentation/billing_and_plans). Si faltan credenciales, la API conserva disponibilidad pero las cargas/descargas responden `503`; no hay fallback a MongoDB ni a assets públicos.
+Las credenciales Cloudinary solo se configuran en el entorno backend. Según la documentación actual, el plan Free incluye 25 créditos al mes compartidos entre almacenamiento, transformaciones y ancho de banda; revisa el consumo/cuota vigente en la [consola](https://cloudinary.com/documentation/billing_and_plans). Si faltan credenciales, la API conserva disponibilidad pero las cargas y la visualización del comprobante responden `503`; no hay fallback a MongoDB ni a assets públicos.
 
 > No commitees `.env`. Usa `.env.example` con placeholders.
 > El servidor usa `PORT || 3000`; el proxy de Vite apunta a `5000`. Unifica el puerto en tu `.env` o ajusta `frontend/vite.config.js`.

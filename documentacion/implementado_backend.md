@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-11-16 — Bombonas: visualización inline del comprobante
+
+- **Objetivo:** permitir que el comprobante firmado se muestre dentro del modal administrativo, sin abrir una pestaña nueva ni forzar su descarga.
+- **Archivos:** `backend/src/modules/bombonas/cloudinary.service.js`; `backend/test/bombona.cloudinary.test.js`; `backend_api_guide.md`; `PROJECT_CONTEXT.md`; `conocimiento_back.md`; `documentacion/implementado_backend.md`.
+- **Cambios:**
+  - `generatePrivateDownloadUrl` dejó de enviar `attachment: true` a `private_download_url`; la URL sigue siendo `authenticated`, firmada y con TTL de 5 minutos.
+  - La respuesta de `GET /bombonas/pagos/:id/comprobante` no cambia (`{ url, expiraEn }`); solo cambia la semántica de entrega para que el frontend pueda usarla como `src` de una imagen.
+  - La prueba de Cloudinary ahora verifica la ausencia de `attachment` y conserva las aserciones de `type`, `resource_type` y `expires_at`.
+- **Verificación:** `node --check` en el servicio y la prueba; `pnpm test` en `backend/` → 47/47 OK.
+- **Riesgos / pendientes:** la URL firmada sigue siendo compartible durante 5 minutos (R-30). No se modifican scoping, autenticación, retención ni el contrato de la respuesta.
+
+---
+
 ## 2026-11-10 — Bombonas: filtro por calle y catálogo de calles de la jornada
 
 - **Objetivo:** habilitar el filtro server-side por calle en la futura pantalla administrativa de Jornadas/Bombonas, sin cambiar los contratos existentes de jornadas ni de revisión.
@@ -28,7 +41,7 @@
   - Roles `admin` global y `JEFE_COMUNIDAD` restringido a su comunidad; líderes sin acceso.
   - Precios y totales almacenados en céntimos; validación de casa, referencias únicas, jornadas activas e idempotencia UUID v4 basada en hashes.
   - Alta de pago y actualización atómica de jornada dentro de una transacción MongoDB. Índices únicos se crean al arrancar el servidor.
-  - Comprobante único JPG/PNG/PDF de hasta 5 MiB, con MIME/extensión y firma binaria validados; descarga privada como attachment.
+  - Comprobante único JPG/PNG de hasta 5 MiB, con MIME/extensión y firma binaria validados; entrega privada (posteriormente ajustada a visualización inline el 2026-11-16).
   - Limitadores específicos públicos, honeypot, CORS para `PATCH`/`Idempotency-Key`, búsqueda escapada y redacción de PII en auditoría/logs.
   - Las escrituras privadas de Bombonas exigen `Authorization: Bearer` como mitigación CSRF para este módulo.
 - **Verificación:** `backend/pnpm test` → 38/38 OK; `node --check` para todos los archivos tocados; `git diff --check` OK. No se ejecutó smoke HTTP porque requiere base Mongo configurada; no se leyó `.env`.
@@ -43,7 +56,7 @@
 - **Cambios:**
   - SDK oficial Cloudinary con subida firmada, recurso `authenticated`, `backup=false`, `noindex`, IDs aleatorios segmentados por entorno/comunidad/jornada y sin nombres de archivo.
   - MongoDB guarda `secureUrl`, `publicId`, `assetId`, formato/tamaño/hash y vencimiento; no hay campo binario. Reintentos idempotentes evitan otra subida; abortos Mongo disparan borrado compensatorio best-effort.
-  - La descarga autorizada devuelve JSON con URL firmada de cinco minutos, `no-store` y sin incluir URL/publicId en listados.
+  - La visualización autorizada devuelve JSON con URL firmada de cinco minutos, `no-store` y sin incluir URL/publicId en listados; la URL se usa para render inline sin descarga forzada.
   - Solo JPG/JPEG/PNG son aceptados. El backend valida extensión, MIME, firma y tamaño; la compresión queda para el sprint frontend independiente.
   - La jornada devuelve casas agrupadas por calle; el alta exige calle+número y valida la combinación dentro de la comunidad.
   - Limpieza de vencidos a 60 días, simulación por defecto y `--apply` explícito; conserva el pago y marca el comprobante eliminado.

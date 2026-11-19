@@ -218,7 +218,7 @@ const { register, handleSubmit, reset, formState: { errors } } = useForm({
 | Auditoría | `Auditoria/AuditoriaPage.jsx` | Filtros por módulo/acción/resultado/fechas; solo admin. |
 | Perfil | `Profile/ProfilePage.jsx` | Edición de datos y cambio de contraseña. |
 | Bombonas pública | `Publico/PagoBombonasPage.jsx` | Consulta jornada pública, selección calle/casa, compresión JPG/PNG y envío idempotente sin sesión. |
-| Jornadas / Bombonas admin | `Jornadas/JornadasBombonasPage.jsx` y `Jornadas/components/*` | `admin` elige comunidad; jefe queda fijo a la suya. Crear/cerrar jornada en modales, filtros server-side por estado/calle/búsqueda, detalle de pago con comprobante firmado y revisión. |
+| Jornadas / Bombonas admin | `Jornadas/JornadasBombonasPage.jsx` y `Jornadas/components/*` | `admin` elige comunidad; jefe queda fijo a la suya. Crear/cerrar jornada en modales, filtros server-side por estado/calle/búsqueda, detalle de pago con comprobante firmado visible en modal ampliado y revisión. |
 
 ### Habitantes: decisiones específicas
 
@@ -260,7 +260,7 @@ const { register, handleSubmit, reset, formState: { errors } } = useForm({
 - Si se añade un flujo de pago, archivos o datos sensibles, consultar antes de elegir almacenamiento.
 - El formulario público de Bombonas usa `services/publicApi.js`, cliente aislado del `api.js` autenticado; no envía `Authorization`, no reintenta refresh y no persiste PII/token. La subida va al backend, nunca directamente a Cloudinary.
 - Comprobantes: frontend rechaza PDF/HEIC, optimiza JPG/PNG con Canvas usando calidad configurable y máximo 5 MiB de salida. Esto es UX/performance: firma, MIME, size, total y disponibilidad se validan siempre en backend.
-- Las URLs de pagos firmadas que devuelve el backend son temporales; no guardarlas en estado persistente ni `localStorage`.
+- Las URLs de pagos firmadas que devuelve el backend son temporales; no guardarlas en estado persistente ni `localStorage`. La vista previa las usa como `src` de una imagen en un modal, con `referrerPolicy="no-referrer"`; no se navega ni se fuerza descarga.
 - La página pública evita `initializeAuth`/`checkAuth` en `/publico/*`; no marcar `authStore` inicializado al saltar el bootstrap, para que una navegación posterior a rutas privadas todavía pueda restaurar sesión.
 - El cliente público conserva `Idempotency-Key` en memoria mientras se reintenta el mismo payload. Cambiar el payload crea otra clave; no reintentar automáticamente el POST.
 - `bombonaImage.js` valida firma básica JPG/PNG, rechaza HEIC/PDF, aplica límites frontend y redimensiona/re-encodea en JPEG. El archivo y la vista previa solo viven en memoria/object URL; liberar URLs al cambiar/remover/desmontar. El backend mantiene todos los controles autoritativos.

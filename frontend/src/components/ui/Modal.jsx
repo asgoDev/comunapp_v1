@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import Icon from './Icon';
 
 /**
- * Modal reutilizable con cierre por Escape, bloqueo de scroll y manejo de foco.
+ * Modal reutilizable con cierre por Escape configurable, bloqueo de scroll y manejo de foco.
  */
 export default function Modal({
   isOpen,
@@ -11,16 +11,22 @@ export default function Modal({
   title,
   icon,
   size = 'md',
+  closeOnEscape = true,
   children,
 }) {
   const titleId = useId();
   const panelRef = useRef(null);
   const previousFocusRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const closeOnEscapeRef = useRef(closeOnEscape);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    closeOnEscapeRef.current = closeOnEscape;
+  }, [closeOnEscape]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -30,7 +36,7 @@ export default function Modal({
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onCloseRef.current?.();
+      if (event.key === 'Escape' && closeOnEscapeRef.current) onCloseRef.current?.();
     };
     document.addEventListener('keydown', handleKeyDown);
 
@@ -52,7 +58,8 @@ export default function Modal({
 
   if (!isOpen) return null;
 
-  const maxWidth = size === 'lg' ? 'max-w-3xl' : 'max-w-lg';
+  const maxWidth =
+    size === 'xl' ? 'max-w-5xl' : size === 'lg' ? 'max-w-3xl' : 'max-w-lg';
 
   return createPortal(
     <div
