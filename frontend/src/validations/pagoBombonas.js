@@ -30,7 +30,11 @@ export const pagoBombonasSchema = z
     numeroCasa: z
       .string({ required_error: 'Seleccione el número de casa' })
       .trim()
-      .regex(/^\d{1,8}$/, 'El número de casa debe contener solo dígitos'),
+      .min(1, 'Seleccione el número de casa')
+      // La casa la elige el usuario de una lista provista por el sistema, así que
+      // estos mensajes nunca deben sugerir que escribió mal: el regex solo protege
+      // contra un payload alterado fuera de la lista.
+      .regex(/^\d{1,8}$/, 'Seleccione una casa disponible en la lista'),
     propietario: nombre,
     referencia: z
       .string({ required_error: 'El número de referencia es requerido' })

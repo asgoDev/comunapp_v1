@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-07 — Pago público: la casa no se marca en error y el mensaje no acusa al usuario
+
+- **Objetivo:** eliminar un error visible en el formulario público que aparecía bajo el selector de casa aun cuando el valor lo provee el sistema, y dejar de acusar al usuario por un dato que no escribe.
+- **Archivos:** `frontend/src/validations/pagoBombonas.js`; `frontend/src/pages/Publico/PagoBombonasPage.jsx`; `frontend/test/bombonaPublica.test.js`.
+- **Cambios:**
+  - Al cambiar la calle se limpia `numeroCasa` con `shouldValidate: false`. Antes se validaba el placeholder vacío y eso disparaba `El número de casa debe contener solo dígitos` antes de que el usuario pudiera elegir.
+  - `numeroCasa` agrega `.min(1, 'Seleccione el número de casa')` para el placeholder y cambia el mensaje del regex a `Seleccione una casa disponible en la lista`. El regex se conserva como defensa contra un payload alterado, pero el texto ya no sugiere que el usuario escribió mal.
+- **Verificación:** `pnpm test` 44/44 (nuevo caso `no acusa al usuario por la casa cuando el valor lo provee la lista del sistema`); `pnpm build` correcto.
+- **Riesgos / deudas:** el esquema del backend (`bombona.validation.js`) mantiene el mensaje técnico a propósito: solo puede verse con un payload manipulado, y las opciones del select ya vienen filtradas por `^\d{1,8}$`.
+
 ## 2026-12-07 — Jornadas/Bombonas admin: total recaudado, PDF de aprobados y detalle de pago
 
 - **Objetivo:** mostrar el total recaudado de la jornada, exportar el listado de pagos aprobados y corregir el detalle de pago (calle, tipos solicitados y cierre del modal) y el filtro de calle.

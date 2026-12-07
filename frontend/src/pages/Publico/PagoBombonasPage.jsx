@@ -465,7 +465,11 @@ export default function PagoBombonasPage() {
                     {...calleRegistration}
                     onChange={(event) => {
                       calleRegistration.onChange(event);
-                      setValue('numeroCasa', '', { shouldDirty: true, shouldValidate: true });
+                      // La casa la elige el usuario de una lista provista por el sistema:
+                      // limpiar el placeholder no debe disparar una validación que muestre
+                      // un error antes de que tenga ocasión de elegir. La validación corre
+                      // al enviar o al elegir una casa.
+                      setValue('numeroCasa', '', { shouldDirty: true, shouldValidate: false });
                     }}
                     aria-invalid={Boolean(errors.calle)}
                   >

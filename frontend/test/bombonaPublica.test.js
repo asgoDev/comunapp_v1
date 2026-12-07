@@ -130,6 +130,30 @@ describe('Bombonas público — cliente y contrato', () => {
     assert.equal(noBombonas.success, false);
   });
 
+  it('no acusa al usuario por la casa cuando el valor lo provee la lista del sistema', () => {
+    const comprobante = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'comprobante.jpg', { type: 'image/jpeg' });
+    const base = {
+      calle: 'Principal',
+      propietario: 'Ana Perez',
+      referencia: 'ABC12345',
+      comprobante,
+      bombonas: { grande: 1, mediana: 0, pequena: 0 },
+    };
+
+    const placeholder = pagoBombonasSchema.safeParse({ ...base, numeroCasa: '' });
+    assert.equal(placeholder.success, false);
+    assert.equal(placeholder.error.issues[0].message, 'Seleccione el número de casa');
+
+    const fueraDeLista = pagoBombonasSchema.safeParse({ ...base, numeroCasa: '14A' });
+    assert.equal(fueraDeLista.success, false);
+    assert.equal(fueraDeLista.error.issues[0].message, 'Seleccione una casa disponible en la lista');
+    assert.doesNotMatch(fueraDeLista.error.issues[0].message, /solo dígitos/i);
+
+    // Toda opción que entrega el sistema se acepta sin error.
+    const delSistema = pagoBombonasSchema.safeParse({ ...base, numeroCasa: '14' });
+    assert.equal(delSistema.success, true);
+  });
+
   it('crea UUID v4 para idempotencia', () => {
     assert.match(createIdempotencyKey(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   });
