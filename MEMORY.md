@@ -1,7 +1,7 @@
 # MEMORY.md — ComunApp v1
 
 > Memoria inter-sprint. Actualizar al cerrar cada sprint o cambio relevante.
-> **Última actualización:** 2026-11-16 · Comprobante de Bombonas visible en modal ampliado.
+> **Última actualización:** 2026-12-07 · Registro de riesgos sincronizado con el código (R-07, R-08, R-11 y R-37); sin cambios de código.
 
 ---
 
@@ -57,8 +57,8 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - **R-04 (P1, seguridad):** `$regex` construido con entrada del usuario en comunidades/habitantes.
 - **R-05 (P1, integridad):** cédula de habitante sin índice único compuesto; riesgo de carrera.
 - **R-06 (P1, seguridad):** CSRF con cookies `sameSite: 'none'` y fallback de cookie.
-- **R-07 (P1, seguridad/UX):** guardas de rol duplicadas; `ProtectedRoute` solo valida autenticación.
-- **R-08 (P1, calidad):** backend 44/44 y frontend 18/18; faltan lint, pruebas HTTP/integración y cobertura más amplia.
+- **R-07 (P1, parcial):** `RoleRoute` ya existe y cubre `/jornadas/*`; las páginas antiguas conservan guardas locales con `toast.error` en render hasta migrarlas (R-36).
+- **R-08 (P1, parcial):** backend 47/47 (6 suites) y frontend 32/32 (8 suites) con `node --test`; faltan lint y pruebas HTTP/integración.
 - **R-09 (P2, rendimiento):** `HabitantesPage` usa `limit=9999` y pagina en cliente.
 - **R-10 (P2, contrato):** `/auth/login` devuelve `id`; `/auth/me` y los CRUD devuelven `_id`.
 - **R-11 a R-20:** contrato de auditoría, límites de paginación, modelo implícito, código muerto, configuración, idempotencia, errores de campo, sanitización anidada, revocación al cambiar contraseña y duplicados de comunidad. Ver registro.
@@ -77,12 +77,13 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - **R-33 (P2):** cleanup 60 días preparado en dry-run, pero falta programar scheduler de despliegue; sin él no se borran automáticamente assets vencidos.
 - **R-34 (P2, producto):** edición de precios de una jornada activa no soportada; la UI solo informa. Requiere endpoint, auditoría y validación de jornada activa.
 - **R-35 (P2, producto):** historial de jornadas no tiene UI; el backend ya lista `activa=false`.
-- **R-36 (P3, UX/seguridad):** migrar las guardas antiguas de rol a `RoleRoute`; solo `/jornadas/*` la usa por ahora.
+- **R-36 (P3, UX/seguridad):** migrar las guardas antiguas de rol a `RoleRoute`; solo `/jornadas/*` la usa por ahora. Es la remediación pendiente de R-07.
+- **R-37 (P3, consistencia):** `loginSchema.password` exige mínimo 6 y `User`/creación exigen 8; no es vulnerabilidad, pero confunde y consume un `bcrypt.compare` inútil. Alinear requiere aprobación.
 
 ## Próximos pasos recomendados
 
 1. Desplegar backend+frontend de R-03 en la misma ventana; no desplegar el backend cookie-only con el frontend anterior.
-2. Remediar P1: **R-04**, **R-05**, **R-06**, **R-07** y **R-08**.
+2. Remediar P1 de backend: **R-04**, **R-05** y **R-06**. En frontend, la migración de guardas de **R-07/R-36**; **R-08** queda como ampliación de lint y pruebas HTTP.
 3. Ampliar la suite de pruebas y añadir lint; paginación server-side (**R-09**, **R-12**).
 4. Resolver P2/P3 restantes según [`documentacion/riesgos_pendientes.md`](./documentacion/riesgos_pendientes.md).
 5. Configurar credenciales Cloudinary en backend y, cuando corresponda, scheduler para el cleanup (R-33). Antes de producción atender R-22, R-24, R-27, R-30/R-31 y confirmar consentimiento de Pago Móvil.
