@@ -10,6 +10,7 @@ import {
   idParamSchema,
   listJornadasQuerySchema,
   listPagosQuerySchema,
+  pagosAprobadosQuerySchema,
   reviewPagoSchema,
 } from "./bombona.validation.js";
 
@@ -87,6 +88,12 @@ router.get(
   "/pagos/calles",
   validate(callesPorJornadaQuerySchema, "query"),
   bombonaController.listCallesPorJornada,
+);
+// Debe registrarse antes de "/pagos/:id": si no, "aprobados" se parsea como :id.
+router.get(
+  "/pagos/aprobados",
+  validate(pagosAprobadosQuerySchema, "query"),
+  bombonaController.listPagosAprobados,
 );
 router.get(
   "/pagos/:id/comprobante",

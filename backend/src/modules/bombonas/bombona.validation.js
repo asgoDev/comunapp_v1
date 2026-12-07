@@ -111,6 +111,14 @@ export const callesPorJornadaQuerySchema = z
   })
   .strict();
 
+export const pagosAprobadosQuerySchema = z
+  .object({
+    jornadaId: objectId,
+    // Por defecto no se envían filas: el cliente pide solo los totales.
+    incluirPagos: z.enum(["true", "false"]).optional(),
+  })
+  .strict();
+
 export const reviewPagoSchema = z
   .object({
     estado: z.enum(["verificado", "rechazado"]),

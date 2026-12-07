@@ -83,6 +83,18 @@ class BombonaController {
     }
   }
 
+  async listPagosAprobados(req, res, next) {
+    try {
+      res.json(
+        await bombonaService.listPagosAprobados(req.validatedQuery.jornadaId, req.user.id, {
+          incluirPagos: req.validatedQuery.incluirPagos === "true",
+        }),
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getPago(req, res, next) {
     try {
       res.json(await bombonaService.getPagoDetail(req.validatedParams.id, req.user.id));

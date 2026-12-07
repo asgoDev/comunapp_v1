@@ -14,13 +14,19 @@ const COMUNIDAD_AJENA = "64f0c2a1b2c3d4e5f6071830";
 const JORNADA_ID = "64f0c2a1b2c3d4e5f6071840";
 const ADMIN_ID = "64f0c2a1b2c3d4e5f6071850";
 
-const queryChain = (value) => {
+const queryChain = (value, spy = {}) => {
   const chain = {
     select: () => chain,
     populate: () => chain,
-    sort: () => chain,
+    sort: (spec) => {
+      spy.sort = spec;
+      return chain;
+    },
     skip: () => chain,
-    limit: () => chain,
+    limit: (limit) => {
+      spy.limit = limit;
+      return chain;
+    },
     session: () => chain,
     lean: async () => value,
   };
@@ -462,6 +468,92 @@ describe("BombonaService — jornadas y scoping", () => {
     assert.equal(distinct.mock.callCount(), 1);
   });
 
+  it("persiste y devuelve la calle enviada al registrar un pago público", async (t) => {
+    const activeJornada = {
+      _id: new mongoose.Types.ObjectId(JORNADA_ID),
+      comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA),
+      activa: true,
+      preciosCentavos: { grande: 25000, mediana: 18000, pequena: 12000 },
+    };
+    const session = {
+      withTransaction: async (callback) => callback(session),
+      endSession: async () => {},
+    };
+    let persistedPayment = null;
+
+    t.mock.method(mongoose, "startSession", async () => session);
+    t.mock.method(PagoBombona, "findOne", () => queryChain(null));
+    t.mock.method(Comunidad, "findOne", () => queryChain({ _id: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA) }));
+    t.mock.method(JornadaBombona, "findOne", () => queryChain(activeJornada));
+    t.mock.method(Habitante, "exists", () => asyncQuery({ _id: "habitante" }));
+    t.mock.method(PagoBombona, "exists", () => asyncQuery(null));
+    t.mock.method(JornadaBombona, "findOneAndUpdate", () => queryChain(activeJornada));
+    t.mock.method(cloudinaryService, "uploadComprobante", async () => ({
+      secureUrl: "https://res.cloudinary.com/test/image/authenticated/calle.jpg",
+      publicId: `comunapp/bombonas/test/${COMUNIDAD_PROPIA}/${JORNADA_ID}/11111111-1111-4111-8111-111111111117`,
+      assetId: "cloudinary-asset-3",
+      format: "png",
+      resourceType: "image",
+      deliveryType: "authenticated",
+      size: 9,
+    }));
+    t.mock.method(cloudinaryService, "deleteComprobante", async () => "ok");
+    t.mock.method(PagoBombona.prototype, "save", async function savePayment() {
+      this.createdAt = new Date("2026-11-05T12:00:00.000Z");
+      persistedPayment = this;
+      return this;
+    });
+
+    await bombonaService.createPublicPayment(
+      COMUNIDAD_PROPIA,
+      {
+        calle: "Calle 2",
+        numeroCasa: "14",
+        propietario: "Ana Perez",
+        referencia: "ABC12345",
+        bombonasGrande: 1,
+        bombonasMediana: 0,
+        bombonasPequena: 0,
+      },
+      "11111111-1111-4111-8111-111111111117",
+      { sha256: "e".repeat(64), contentType: "image/png", format: "png", size: 9, buffer: Buffer.alloc(9) },
+    );
+
+    mockManager(t, managerAdmin);
+    t.mock.method(PagoBombona, "findById", () => queryChain(persistedPayment.toObject()));
+    t.mock.method(PagoBombona, "find", () => queryChain([persistedPayment.toObject()]));
+    t.mock.method(PagoBombona, "countDocuments", async () => 1);
+
+    const detalle = await bombonaService.getPagoDetail(persistedPayment._id.toString(), ADMIN_ID);
+    const listado = await bombonaService.listPagos({ page: 1, limit: 20 }, ADMIN_ID);
+
+    assert.equal(detalle.calle, "Calle 2");
+    assert.equal(listado.pagos[0].calle, "Calle 2");
+  });
+
+  it("lista las calles persistidas de la jornada, ordenadas y sin vacíos", async (t) => {
+    mockManager(t, managerAdmin);
+    const jornadaId = new mongoose.Types.ObjectId(JORNADA_ID);
+    t.mock.method(JornadaBombona, "findById", () =>
+      queryChain({ _id: jornadaId, comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA) }),
+    );
+
+    const pago = new PagoBombona({ calle: " Calle 2 " });
+    assert.equal(pago.calle, "Calle 2");
+
+    let capturedFilter;
+    const distinct = t.mock.method(PagoBombona, "distinct", async (_field, filter) => {
+      capturedFilter = filter;
+      return [pago.calle, " Principal ", "", "Calle 2", "Avenida 1"];
+    });
+
+    const result = await bombonaService.listCallesPorJornada(JORNADA_ID, ADMIN_ID);
+
+    assert.equal(distinct.mock.callCount(), 1);
+    assert.deepEqual(capturedFilter, { jornada: jornadaId });
+    assert.deepEqual(result.calles, ["Avenida 1", "Calle 2", "Principal"]);
+  });
+
   it("rechaza las calles de una jornada ajena sin consultar pagos", async (t) => {
     mockManager(t, {
       _id: new mongoose.Types.ObjectId(ADMIN_ID),
@@ -480,5 +572,207 @@ describe("BombonaService — jornadas y scoping", () => {
       (error) => error.statusCode === 403 && error.code === "FORBIDDEN",
     );
     assert.equal(distinct.mock.callCount(), 0);
+  });
+});
+
+describe("BombonaService — pagos aprobados con totales", () => {
+  const aprobado = (overrides) => ({
+    _id: new mongoose.Types.ObjectId(),
+    jornada: new mongoose.Types.ObjectId(JORNADA_ID),
+    comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA),
+    codigoSeguimiento: "PAGO-APROBADO",
+    calle: "Calle 2",
+    numeroCasa: "14",
+    propietario: "Ana Perez",
+    referencia: "ABC12345",
+    bombonas: { grande: 1, mediana: 2, pequena: 3 },
+    preciosCentavos: { grande: 25000, mediana: 18000, pequena: 12000 },
+    totalCentavos: 75000,
+    estado: "verificado",
+    createdAt: new Date("2026-11-05T12:00:00.000Z"),
+    ...overrides,
+  });
+
+  it("solo considera verificados y calcula los totales con agregación", async (t) => {
+    mockManager(t, managerAdmin);
+    const jornadaId = new mongoose.Types.ObjectId(JORNADA_ID);
+    t.mock.method(JornadaBombona, "findById", () =>
+      queryChain({ _id: jornadaId, comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA) }),
+    );
+
+    let capturedFilter;
+    const chainSpy = {};
+    t.mock.method(PagoBombona, "find", (filter) => {
+      capturedFilter = filter;
+      return queryChain([aprobado()], chainSpy);
+    });
+    let capturedPipeline;
+    t.mock.method(PagoBombona, "aggregate", async (pipeline) => {
+      capturedPipeline = pipeline;
+      return [{ _id: null, cantidad: 12, totalCentavos: 123456, grande: 3, mediana: 5, pequena: 2 }];
+    });
+
+    const result = await bombonaService.listPagosAprobados(JORNADA_ID, ADMIN_ID, { incluirPagos: true });
+
+    assert.deepEqual(capturedFilter, { jornada: jornadaId, estado: "verificado" });
+    assert.deepEqual(capturedPipeline[0], { $match: { jornada: jornadaId, estado: "verificado" } });
+    const group = capturedPipeline[1].$group;
+    assert.equal(group.cantidad.$sum, 1);
+    assert.equal(group.totalCentavos.$sum, "$totalCentavos");
+    assert.equal(group.grande.$sum, "$bombonas.grande");
+    assert.equal(group.mediana.$sum, "$bombonas.mediana");
+    assert.equal(group.pequena.$sum, "$bombonas.pequena");
+    assert.equal(capturedPipeline.length, 2);
+
+    assert.equal(result.truncado, false);
+    assert.equal(result.totales.cantidad, 12);
+    assert.equal(result.totales.totalCentavos, 123456);
+    assert.equal(result.totales.total, 1234.56);
+    assert.equal(result.totales.moneda, "VES");
+    assert.deepEqual(result.totales.bombonas, { grande: 3, mediana: 5, pequena: 2 });
+    assert.equal(result.pagos.length, 1);
+    assert.equal(result.pagos[0].estado, "verificado");
+    assert.equal(result.pagos[0].calle, "Calle 2");
+    assert.deepEqual(chainSpy.sort, { createdAt: 1 });
+    assert.equal(chainSpy.limit, 2000);
+  });
+
+  it("marca truncado cuando los aprobados superan el tope de filas", async (t) => {
+    mockManager(t, managerAdmin);
+    const jornadaId = new mongoose.Types.ObjectId(JORNADA_ID);
+    t.mock.method(JornadaBombona, "findById", () =>
+      queryChain({ _id: jornadaId, comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA) }),
+    );
+    const chainSpy = {};
+    t.mock.method(PagoBombona, "find", () => queryChain([aprobado()], chainSpy));
+    t.mock.method(PagoBombona, "aggregate", async () => [
+      { _id: null, cantidad: 2001, totalCentavos: 150_000_000, grande: 2001, mediana: 0, pequena: 0 },
+    ]);
+
+    const result = await bombonaService.listPagosAprobados(JORNADA_ID, ADMIN_ID, { incluirPagos: true });
+
+    assert.equal(chainSpy.limit, 2000);
+    assert.equal(result.truncado, true);
+    assert.equal(result.totales.cantidad, 2001);
+    assert.equal(result.totales.totalCentavos, 150_000_000);
+  });
+
+  it("devuelve totales en cero cuando no hay pagos aprobados", async (t) => {
+    mockManager(t, managerAdmin);
+    const jornadaId = new mongoose.Types.ObjectId(JORNADA_ID);
+    t.mock.method(JornadaBombona, "findById", () =>
+      queryChain({ _id: jornadaId, comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA) }),
+    );
+    const find = t.mock.method(PagoBombona, "find", () => queryChain([]));
+    t.mock.method(PagoBombona, "aggregate", async () => []);
+
+    const result = await bombonaService.listPagosAprobados(JORNADA_ID, ADMIN_ID);
+
+    assert.deepEqual(result.pagos, []);
+    assert.equal(find.mock.callCount(), 0);
+    assert.deepEqual(result.totales, {
+      cantidad: 0,
+      totalCentavos: 0,
+      total: 0,
+      moneda: "VES",
+      bombonas: { grande: 0, mediana: 0, pequena: 0 },
+    });
+    assert.equal(result.truncado, false);
+  });
+
+  it("no consulta las filas de pagos cuando no se solicitan y mantiene los totales", async (t) => {
+    mockManager(t, managerAdmin);
+    const jornadaId = new mongoose.Types.ObjectId(JORNADA_ID);
+    t.mock.method(JornadaBombona, "findById", () =>
+      queryChain({ _id: jornadaId, comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA) }),
+    );
+    const find = t.mock.method(PagoBombona, "find", () => queryChain([aprobado()]));
+    const aggregate = t.mock.method(PagoBombona, "aggregate", async () => [
+      { _id: null, cantidad: 2400, totalCentavos: 180_000_000, grande: 2400, mediana: 0, pequena: 0 },
+    ]);
+
+    const result = await bombonaService.listPagosAprobados(JORNADA_ID, ADMIN_ID);
+
+    assert.equal(find.mock.callCount(), 0);
+    assert.equal(aggregate.mock.callCount(), 1);
+    assert.deepEqual(result.pagos, []);
+    assert.equal(result.totales.cantidad, 2400);
+    assert.equal(result.totales.totalCentavos, 180_000_000);
+    assert.equal(result.totales.total, 1_800_000);
+    assert.deepEqual(result.totales.bombonas, { grande: 2400, mediana: 0, pequena: 0 });
+    assert.equal(result.truncado, true);
+  });
+
+  it("devuelve las filas cuando incluirPagos es verdadero", async (t) => {
+    mockManager(t, managerAdmin);
+    const jornadaId = new mongoose.Types.ObjectId(JORNADA_ID);
+    t.mock.method(JornadaBombona, "findById", () =>
+      queryChain({ _id: jornadaId, comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA) }),
+    );
+    const chainSpy = {};
+    const find = t.mock.method(PagoBombona, "find", () => queryChain([aprobado()], chainSpy));
+    t.mock.method(PagoBombona, "aggregate", async () => [
+      { _id: null, cantidad: 1, totalCentavos: 75000, grande: 1, mediana: 2, pequena: 3 },
+    ]);
+
+    const result = await bombonaService.listPagosAprobados(JORNADA_ID, ADMIN_ID, { incluirPagos: true });
+
+    assert.equal(find.mock.callCount(), 1);
+    assert.deepEqual(chainSpy.sort, { createdAt: 1 });
+    assert.equal(chainSpy.limit, 2000);
+    assert.equal(result.pagos.length, 1);
+    assert.equal(result.pagos[0].calle, "Calle 2");
+    assert.equal(result.pagos[0].total, 750);
+    assert.equal(result.totales.cantidad, 1);
+    assert.equal(result.truncado, false);
+  });
+
+  it("responde 404 sin consultar pagos cuando la jornada no existe", async (t) => {
+    mockManager(t, managerAdmin);
+    t.mock.method(JornadaBombona, "findById", () => queryChain(null));
+    const find = t.mock.method(PagoBombona, "find", () => queryChain([]));
+    const aggregate = t.mock.method(PagoBombona, "aggregate", async () => []);
+
+    await assert.rejects(
+      () => bombonaService.listPagosAprobados(JORNADA_ID, ADMIN_ID),
+      (error) => error.statusCode === 404 && error.code === "JORNADA_NOT_FOUND",
+    );
+    assert.equal(find.mock.callCount(), 0);
+    assert.equal(aggregate.mock.callCount(), 0);
+  });
+
+  it("rechaza con 403 los aprobados de una jornada de otra comunidad", async (t) => {
+    mockManager(t, {
+      _id: new mongoose.Types.ObjectId(ADMIN_ID),
+      role: "JEFE_COMUNIDAD",
+      comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA),
+      estado: "activo",
+    });
+    t.mock.method(JornadaBombona, "findById", () =>
+      queryChain({ _id: new mongoose.Types.ObjectId(JORNADA_ID), comunidad: new mongoose.Types.ObjectId(COMUNIDAD_AJENA) }),
+    );
+    const find = t.mock.method(PagoBombona, "find", () => queryChain([]));
+    const aggregate = t.mock.method(PagoBombona, "aggregate", async () => []);
+
+    await assert.rejects(
+      () => bombonaService.listPagosAprobados(JORNADA_ID, ADMIN_ID),
+      (error) => error.statusCode === 403 && error.code === "FORBIDDEN",
+    );
+    assert.equal(find.mock.callCount(), 0);
+    assert.equal(aggregate.mock.callCount(), 0);
+  });
+
+  it("registra /pagos/aprobados antes de la ruta paramétrica /pagos/:id", async () => {
+    const { default: router } = await import("../src/modules/bombonas/bombona.routes.js");
+    const paths = router.stack
+      .filter((layer) => layer.route)
+      .map((layer) => layer.route.path)
+      .filter((path) => path.startsWith("/pagos"));
+
+    const aprobados = paths.indexOf("/pagos/aprobados");
+    const detalle = paths.indexOf("/pagos/:id");
+    assert.notEqual(aprobados, -1);
+    assert.notEqual(detalle, -1);
+    assert.ok(aprobados < detalle, `Orden de rutas inválido: ${paths.join(", ")}`);
   });
 });

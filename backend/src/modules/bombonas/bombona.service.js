@@ -10,6 +10,9 @@ import cloudinaryService from "./cloudinary.service.js";
 
 const toCentavos = (amount) => Math.round(amount * 100);
 const toVES = (centavos) => Number((centavos / 100).toFixed(2));
+// Tope de filas del listado de aprobados exportable. Los totales se agregan
+// sobre todos los aprobados, por lo que el tope no altera las sumatorias.
+const PAGOS_APROBADOS_MAX = 2000;
 const idOf = (value) => value?._id?.toString?.() ?? value?.toString?.() ?? null;
 const normalizeText = (value) => value.trim().replace(/\s+/g, " ");
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -591,6 +594,61 @@ class BombonaService {
     )].sort((left, right) => left.localeCompare(right, "es"));
 
     return { calles };
+  }
+
+  // Pagos aprobados de una jornada con sus totales. Los totales provienen de una
+  // agregación sobre TODOS los aprobados, independiente del tope de filas.
+  // `incluirPagos: false` (por defecto) evita descargar filas cuando solo se
+  // necesitan los totales, de modo que el cliente no repita el costo de R-09.
+  async listPagosAprobados(jornadaId, authenticatedUserId, { incluirPagos = false } = {}) {
+    const manager = await this._getManager(authenticatedUserId);
+
+    const jornada = await JornadaBombona.findById(jornadaId).lean();
+    if (!jornada) throw new AppError("Jornada no encontrada.", 404, "JORNADA_NOT_FOUND");
+    this._assertCommunityScope(jornada, manager);
+
+    const filter = { jornada: jornada._id, estado: "verificado" };
+    const [pagosRaw, totalesRaw] = await Promise.all([
+      incluirPagos
+        ? PagoBombona.find(filter)
+            .sort({ createdAt: 1 })
+            .limit(PAGOS_APROBADOS_MAX)
+            .lean()
+        : [],
+      PagoBombona.aggregate([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            cantidad: { $sum: 1 },
+            totalCentavos: { $sum: "$totalCentavos" },
+            grande: { $sum: "$bombonas.grande" },
+            mediana: { $sum: "$bombonas.mediana" },
+            pequena: { $sum: "$bombonas.pequena" },
+          },
+        },
+      ]),
+    ]);
+
+    const agregado = totalesRaw[0] ?? {};
+    const cantidad = agregado.cantidad ?? 0;
+    const totalCentavos = agregado.totalCentavos ?? 0;
+
+    return {
+      pagos: pagosRaw.map(serializePayment),
+      totales: {
+        cantidad,
+        totalCentavos,
+        total: toVES(totalCentavos),
+        moneda: "VES",
+        bombonas: {
+          grande: agregado.grande ?? 0,
+          mediana: agregado.mediana ?? 0,
+          pequena: agregado.pequena ?? 0,
+        },
+      },
+      truncado: cantidad > PAGOS_APROBADOS_MAX,
+    };
   }
 
   async getPago(id, authenticatedUserId, includeComprobante = false) {

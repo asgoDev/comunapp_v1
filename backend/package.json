@@ -9,7 +9,8 @@
     "dev": "node --watch src/server.js",
     "test": "node --test",
     "seed": "node scripts/seed.js",
-    "bombonas:cleanup": "node scripts/cleanup-bombona-comprobantes.js"
+    "bombonas:cleanup": "node scripts/cleanup-bombona-comprobantes.js",
+    "bombonas:backfill-calle": "node scripts/backfill-pago-calle.js"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",

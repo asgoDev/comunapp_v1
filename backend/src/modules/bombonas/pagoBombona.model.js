@@ -40,6 +40,8 @@ const pagoBombonaSchema = new mongoose.Schema(
       index: true,
     },
     codigoSeguimiento: { type: String, required: true, unique: true, immutable: true },
+    // Opcional: los pagos históricos se registraron antes de que el campo existiera.
+    calle: { type: String, trim: true, maxlength: 120, default: null },
     numeroCasa: { type: String, required: true, trim: true, match: /^\d{1,8}$/ },
     propietario: { type: String, required: true, trim: true, maxlength: 120 },
     referencia: { type: String, required: true, trim: true, maxlength: 40 },
@@ -88,6 +90,8 @@ pagoBombonaSchema.index(
 );
 pagoBombonaSchema.index({ comunidad: 1, estado: 1, createdAt: -1 });
 pagoBombonaSchema.index({ jornada: 1, estado: 1, createdAt: -1 });
+// Filtro de calle por jornada (listado administrativo y totales de aprobados).
+pagoBombonaSchema.index({ jornada: 1, calle: 1 });
 pagoBombonaSchema.index({
   "comprobante.disponible": 1,
   "comprobante.ultimoIntentoLimpieza": 1,
