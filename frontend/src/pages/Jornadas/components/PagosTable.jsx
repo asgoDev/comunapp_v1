@@ -1,6 +1,6 @@
 import Icon from '../../../components/ui/Icon';
 import Pagination from '../../../components/ui/Pagination';
-import { ESTADO_PAGO } from '../../../utils/bombonaAdmin';
+import { ESTADO_PAGO, formatUbicacion } from '../../../utils/bombonaAdmin';
 import { formatFechaCorta, formatVES } from '../../../utils/currency';
 
 const totalBombonas = (pago) =>
@@ -84,8 +84,7 @@ export default function PagosTable({
                 >
                   <td className="px-lg py-md font-semibold text-primary">{pago.codigoSeguimiento}</td>
                   <td className="px-lg py-md">
-                    <p className="font-medium">{pago.calle}</p>
-                    <p className="text-xs text-on-surface-variant">Casa {pago.numeroCasa}</p>
+                    <p className="font-medium">{formatUbicacion(pago)}</p>
                   </td>
                   <td className="px-lg py-md capitalize">{pago.propietario}</td>
                   <td className="px-lg py-md">{pago.referencia}</td>

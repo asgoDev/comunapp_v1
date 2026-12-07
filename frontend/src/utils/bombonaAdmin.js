@@ -103,3 +103,23 @@ export const shouldResetPage = (prev, next) =>
   prev.estado !== next.estado ||
   prev.calle !== next.calle ||
   prev.jornadaId !== next.jornadaId;
+
+/**
+ * Etiqueta de ubicación de un pago. Nunca renderiza `undefined`: cuando la calle
+ * no está registrada (pagos históricos sin el campo) lo declara explícitamente.
+ * @param {{ calle?: string|null, numeroCasa?: number|string|null }} pago
+ * @returns {string}
+ */
+export const formatUbicacion = (pago) => {
+  const calle = typeof pago?.calle === 'string' ? pago.calle.trim() : '';
+  const casa = pago?.numeroCasa ?? '—';
+  return calle ? `${calle} · Casa ${casa}` : `Casa ${casa} · calle no registrada`;
+};
+
+/**
+ * Subconjunto del catálogo con cantidad solicitada mayor a cero, en orden de catálogo.
+ * @param {{ bombonas?: object }} pago
+ * @returns {Array<object>}
+ */
+export const tiposSolicitados = (pago) =>
+  TIPOS_BOMBONA.filter((tipo) => Number(pago?.bombonas?.[tipo.key] || 0) > 0);

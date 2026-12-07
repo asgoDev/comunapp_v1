@@ -11,11 +11,50 @@ let buildPagosQueryParams;
 let buildPublicJornadaUrl;
 let shouldResetPage;
 let ESTADO_PAGO;
+let TIPOS_BOMBONA;
+let formatUbicacion;
+let tiposSolicitados;
 let crearJornadaSchema;
 let rechazarPagoSchema;
+let buildAprobadosReport;
+let formatFechaCorta;
+let formatVES;
 
 const COMUNIDAD_ID = '64f0c2a1b2c3d4e5f6071829';
 const JORNADA_ID = '64f0c2a1b2c3d4e5f6071840';
+
+const PAGOS_APROBADOS = [
+  {
+    _id: '64f0c2a1b2c3d4e5f6071901',
+    codigoSeguimiento: 'ABC123',
+    calle: 'Calle 2',
+    numeroCasa: 14,
+    propietario: 'Ana Perez',
+    referencia: '123456',
+    bombonas: { grande: 1, mediana: 0, pequena: 2 },
+    total: 370,
+    createdAt: '2026-12-01T12:00:00.000Z',
+  },
+  {
+    _id: '64f0c2a1b2c3d4e5f6071902',
+    codigoSeguimiento: 'DEF456',
+    calle: '',
+    numeroCasa: 7,
+    propietario: 'Luis Gomez',
+    referencia: '999888',
+    bombonas: { grande: 0, mediana: 3, pequena: 0 },
+    total: 540,
+    createdAt: '2026-12-02T12:00:00.000Z',
+  },
+];
+
+const TOTALES_APROBADOS = {
+  cantidad: 2,
+  totalCentavos: 91000,
+  total: 910,
+  moneda: 'VES',
+  bombonas: { grande: 1, mediana: 3, pequena: 2 },
+};
 
 const resetAuth = () => {
   useAuthStore.setState({
@@ -37,6 +76,8 @@ before(async () => {
   const storeModule = await vite.ssrLoadModule('/src/stores/authStore.js');
   const utilsModule = await vite.ssrLoadModule('/src/utils/bombonaAdmin.js');
   const validationsModule = await vite.ssrLoadModule('/src/validations/bombonaAdmin.js');
+  const aprobadosPdfModule = await vite.ssrLoadModule('/src/utils/bombonaAprobadosPdf.js');
+  const currencyModule = await vite.ssrLoadModule('/src/utils/currency.js');
 
   bombonaAdminService = serviceModule.bombonaAdminService;
   api = apiModule.default;
@@ -47,8 +88,13 @@ before(async () => {
     buildPublicJornadaUrl,
     shouldResetPage,
     ESTADO_PAGO,
+    TIPOS_BOMBONA,
+    formatUbicacion,
+    tiposSolicitados,
   } = utilsModule);
   ({ crearJornadaSchema, rechazarPagoSchema } = validationsModule);
+  ({ buildAprobadosReport } = aprobadosPdfModule);
+  ({ formatFechaCorta, formatVES } = currencyModule);
 });
 
 after(async () => {
@@ -134,6 +180,128 @@ describe('Bombonas administrativas — helpers puros', () => {
   });
 });
 
+describe('Bombonas administrativas — ubicación y tipos solicitados', () => {
+  it('muestra calle y casa cuando la calle existe', () => {
+    assert.equal(
+      formatUbicacion({ calle: 'Calle 2', numeroCasa: 14 }),
+      'Calle 2 · Casa 14',
+    );
+  });
+
+  it('avisa cuando falta la calle en lugar de mostrar undefined', () => {
+    assert.equal(
+      formatUbicacion({ calle: null, numeroCasa: 14 }),
+      'Casa 14 · calle no registrada',
+    );
+    assert.equal(
+      formatUbicacion({ calle: '', numeroCasa: 14 }),
+      'Casa 14 · calle no registrada',
+    );
+    assert.equal(
+      formatUbicacion({ calle: '   ', numeroCasa: 14 }),
+      'Casa 14 · calle no registrada',
+    );
+  });
+
+  it('devuelve solo los tipos con cantidad mayor a cero, en orden de catálogo', () => {
+    const solicitados = tiposSolicitados({
+      bombonas: { grande: 1, mediana: 0, pequena: 2 },
+    });
+
+    assert.deepEqual(solicitados, [TIPOS_BOMBONA[0], TIPOS_BOMBONA[2]]);
+    assert.deepEqual(solicitados.map((tipo) => tipo.key), ['grande', 'pequena']);
+  });
+
+  it('devuelve lista vacía cuando ninguna cantidad es mayor a cero', () => {
+    assert.deepEqual(
+      tiposSolicitados({ bombonas: { grande: 0, mediana: 0, pequena: 0 } }),
+      [],
+    );
+    assert.deepEqual(tiposSolicitados({}), []);
+  });
+});
+
+describe('Bombonas administrativas — reporte de aprobados', () => {
+  const headEsperado = [
+    [
+      { content: '#', rowSpan: 2 },
+      { content: 'Casa / Calle', rowSpan: 2 },
+      { content: 'Pagador', rowSpan: 2 },
+      { content: 'Referencia', rowSpan: 2 },
+      { content: 'Fecha de pago', rowSpan: 2 },
+      { content: 'Bombonas', colSpan: 3 },
+      { content: 'Total', rowSpan: 2 },
+    ],
+    [{ content: 'Grande' }, { content: 'Mediana' }, { content: 'Pequeña' }],
+  ];
+
+  it('arma el encabezado de dos filas con el span de Bombonas', () => {
+    const { head } = buildAprobadosReport(PAGOS_APROBADOS, TOTALES_APROBADOS);
+
+    assert.deepEqual(head, headEsperado);
+
+    const columnasFilaSuperior = head[0].reduce(
+      (total, celda) => total + (celda.colSpan || 1),
+      0,
+    );
+    assert.equal(columnasFilaSuperior, 9);
+    assert.equal(head[1].length, 3);
+  });
+
+  it('enumera cada pago en el orden exportado con sus cantidades por tipo', () => {
+    const { body } = buildAprobadosReport(PAGOS_APROBADOS, TOTALES_APROBADOS);
+
+    assert.deepEqual(body, [
+      [
+        1,
+        'Calle 2 · Casa 14',
+        'Ana Perez',
+        '123456',
+        formatFechaCorta(PAGOS_APROBADOS[0].createdAt),
+        1,
+        0,
+        2,
+        formatVES(370),
+      ],
+      [
+        2,
+        'Casa 7 · calle no registrada',
+        'Luis Gomez',
+        '999888',
+        formatFechaCorta(PAGOS_APROBADOS[1].createdAt),
+        0,
+        3,
+        0,
+        formatVES(540),
+      ],
+    ]);
+  });
+
+  it('cierra con una fila de totales con cantidades por tipo y monto de totales', () => {
+    const { foot } = buildAprobadosReport(PAGOS_APROBADOS, TOTALES_APROBADOS);
+
+    assert.deepEqual(foot, [
+      [{ content: 'TOTAL', colSpan: 5 }, 1, 3, 2, formatVES(TOTALES_APROBADOS.total)],
+    ]);
+  });
+
+  it('genera una fila de totales en cero cuando no hay aprobados', () => {
+    const reporte = buildAprobadosReport([], {
+      cantidad: 0,
+      totalCentavos: 0,
+      total: 0,
+      moneda: 'VES',
+      bombonas: { grande: 0, mediana: 0, pequena: 0 },
+    });
+
+    assert.deepEqual(reporte.head, headEsperado);
+    assert.deepEqual(reporte.body, []);
+    assert.deepEqual(reporte.foot, [
+      [{ content: 'TOTAL', colSpan: 5 }, 0, 0, 0, formatVES(0)],
+    ]);
+  });
+});
+
 describe('Bombonas administrativas — servicio autenticado', () => {
   it('consulta las calles de la jornada con el endpoint y parámetro correctos', async (t) => {
     resetAuth();
@@ -150,6 +318,63 @@ describe('Bombonas administrativas — servicio autenticado', () => {
     assert.equal(capturedConfig.url, '/bombonas/pagos/calles');
     assert.equal(capturedConfig.method, 'get');
     assert.deepEqual(capturedConfig.params, { jornadaId: JORNADA_ID });
+  });
+
+  it('consulta los pagos aprobados con el jornadaId por parámetro', async (t) => {
+    resetAuth();
+    const previousAdapter = api.defaults.adapter;
+    t.after(() => { api.defaults.adapter = previousAdapter; });
+    let capturedConfig;
+    api.defaults.adapter = async (config) => {
+      capturedConfig = config;
+      return { data: { pagos: [], totales: {} }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+
+    await bombonaAdminService.listPagosAprobados({ jornadaId: JORNADA_ID });
+
+    assert.equal(capturedConfig.url, '/bombonas/pagos/aprobados');
+    assert.equal(capturedConfig.method, 'get');
+    assert.deepEqual(capturedConfig.params, { jornadaId: JORNADA_ID });
+  });
+
+  it('pide las filas de aprobados con incluirPagos "true" cuando se solicitan', async (t) => {
+    resetAuth();
+    const previousAdapter = api.defaults.adapter;
+    t.after(() => { api.defaults.adapter = previousAdapter; });
+    let capturedConfig;
+    api.defaults.adapter = async (config) => {
+      capturedConfig = config;
+      return { data: { pagos: [], totales: {} }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+
+    await bombonaAdminService.listPagosAprobados({
+      jornadaId: JORNADA_ID,
+      incluirPagos: true,
+    });
+
+    assert.equal(capturedConfig.url, '/bombonas/pagos/aprobados');
+    assert.equal(capturedConfig.params.incluirPagos, 'true');
+    assert.equal(
+      new URLSearchParams(capturedConfig.params).get('incluirPagos'),
+      'true',
+    );
+    assert.equal(capturedConfig.params.jornadaId, JORNADA_ID);
+  });
+
+  it('omite incluirPagos cuando no se piden filas', async (t) => {
+    resetAuth();
+    const previousAdapter = api.defaults.adapter;
+    t.after(() => { api.defaults.adapter = previousAdapter; });
+    let capturedConfig;
+    api.defaults.adapter = async (config) => {
+      capturedConfig = config;
+      return { data: { pagos: [], totales: {} }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+
+    await bombonaAdminService.listPagosAprobados({ jornadaId: JORNADA_ID, incluirPagos: false });
+
+    assert.equal('incluirPagos' in capturedConfig.params, false);
+    assert.equal(new URLSearchParams(capturedConfig.params).get('incluirPagos'), null);
   });
 
   it('envía el filtro de calle al listado de pagos', async (t) => {

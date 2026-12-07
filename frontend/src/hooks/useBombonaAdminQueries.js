@@ -6,6 +6,7 @@ export const bombonaAdminKeys = {
   pagos: (filters) => ['bombonas', 'admin', 'pagos', filters],
   pago: (id) => ['bombonas', 'admin', 'pago', id],
   calles: (jornadaId) => ['bombonas', 'admin', 'calles', jornadaId],
+  aprobados: (jornadaId) => ['bombonas', 'admin', 'aprobados', jornadaId],
 };
 
 const retryAdminQuery = (failureCount, error) => {
@@ -79,6 +80,21 @@ export function useCalles(jornadaId) {
   });
 }
 
+/**
+ * Totales de pagos aprobados de la jornada. Consulta liviana: no pide filas
+ * (`incluirPagos` se omite); las filas se solicitan solo al exportar.
+ * @param {string} [jornadaId]
+ */
+export function usePagosAprobados(jornadaId) {
+  return useQuery({
+    queryKey: bombonaAdminKeys.aprobados(jornadaId),
+    queryFn: () =>
+      bombonaAdminService.listPagosAprobados({ jornadaId }).then((res) => res.data),
+    enabled: Boolean(jornadaId),
+    retry: retryAdminQuery,
+  });
+}
+
 export function usePago(pagoId) {
   return useQuery({
     queryKey: bombonaAdminKeys.pago(pagoId),
@@ -104,12 +120,14 @@ export function useReviewPago() {
     onSuccess: async (_data, variables) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['bombonas', 'admin', 'pagos'] }),
+        queryClient.invalidateQueries({ queryKey: ['bombonas', 'admin', 'aprobados'] }),
         queryClient.invalidateQueries({ queryKey: bombonaAdminKeys.pago(variables.id) }),
       ]);
     },
     onError: (error, variables) => {
       if (error.response?.data?.code === 'PAGO_YA_REVISADO') {
         queryClient.invalidateQueries({ queryKey: ['bombonas', 'admin', 'pagos'] });
+        queryClient.invalidateQueries({ queryKey: ['bombonas', 'admin', 'aprobados'] });
         queryClient.invalidateQueries({ queryKey: bombonaAdminKeys.pago(variables.id) });
       }
     },

@@ -6,7 +6,7 @@ import Button from '../../../components/ui/Button';
 import Icon from '../../../components/ui/Icon';
 import Modal from '../../../components/ui/Modal';
 import { useComprobanteUrl, usePago, useReviewPago } from '../../../hooks/useBombonaAdminQueries';
-import { ESTADO_PAGO, TIPOS_BOMBONA } from '../../../utils/bombonaAdmin';
+import { ESTADO_PAGO, formatUbicacion, tiposSolicitados } from '../../../utils/bombonaAdmin';
 import { getBombonaErrorMessage } from '../../../utils/bombonaErrors';
 import { formatFechaHora, formatVES } from '../../../utils/currency';
 import { rechazarPagoSchema } from '../../../validations/bombonaAdmin';
@@ -16,6 +16,12 @@ const formatBytes = (bytes) => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const GRID_SOLICITADOS = {
+  1: 'sm:grid-cols-1',
+  2: 'sm:grid-cols-2',
+  3: 'sm:grid-cols-3',
 };
 
 const Dato = ({ label, value, highlight = false }) => (
@@ -46,6 +52,7 @@ function PagoDetalleContenido({
   pagoId,
   comunidadNombre,
   onRevisionExitosa,
+  onClose,
   onPreviewComprobante,
 }) {
   const { data: pago, isLoading, isError, refetch } = usePago(pagoId);
@@ -96,6 +103,7 @@ function PagoDetalleContenido({
       await review.mutateAsync({ id: pagoId, data: { estado: 'verificado' } });
       toast.success('Pago verificado exitosamente.');
       onRevisionExitosa?.();
+      onClose?.();
     } catch (error) {
       manejarErrorRevision(error);
     }
@@ -111,6 +119,7 @@ function PagoDetalleContenido({
       setMostrarRechazo(false);
       reset({ motivoRechazo: '' });
       onRevisionExitosa?.();
+      onClose?.();
     } catch (error) {
       manejarErrorRevision(error);
     }
@@ -168,6 +177,8 @@ function PagoDetalleContenido({
     ? `${pago.revisadoPor.nombre} ${pago.revisadoPor.apellido || ''}`.trim()
     : 'Usuario autorizado';
 
+  const solicitados = tiposSolicitados(pago);
+
   return (
     <div className="space-y-lg">
       <div className="flex flex-wrap items-center justify-between gap-sm">
@@ -180,7 +191,7 @@ function PagoDetalleContenido({
 
       <dl className="grid grid-cols-1 gap-md sm:grid-cols-2">
         <Dato label="Comunidad" value={pago.comunidad?.nombre || comunidadNombre} />
-        <Dato label="Calle y casa" value={`${pago.calle} · Casa ${pago.numeroCasa}`} />
+        <Dato label="Calle y casa" value={formatUbicacion(pago)} />
         <Dato label="Propietario" value={pago.propietario} />
         <Dato label="Referencia" value={pago.referencia} />
         <Dato label="Fecha de registro" value={formatFechaHora(pago.createdAt)} />
@@ -192,16 +203,26 @@ function PagoDetalleContenido({
           <Icon name="propane_tank" size="20px" className="text-primary" />
           Bombonas solicitadas
         </h4>
-        <div className="grid grid-cols-1 gap-sm sm:grid-cols-3">
-          {TIPOS_BOMBONA.map((tipo) => (
-            <div key={tipo.key} className="rounded-lg bg-surface-container-lowest p-sm">
-              <p className="text-label-sm text-on-surface-variant">{tipo.label}</p>
-              <p className="text-headline-sm font-bold text-on-surface">{pago.bombonas?.[tipo.key] ?? 0}</p>
-              <p className="text-label-sm text-on-surface-variant">
-                {formatVES(pago.precios?.[tipo.key])} c/u
-              </p>
-            </div>
-          ))}
+        <div
+          className={`grid grid-cols-1 gap-sm ${GRID_SOLICITADOS[solicitados.length] || 'sm:grid-cols-1'}`}
+        >
+          {solicitados.length === 0 ? (
+            <p className="text-body-sm text-on-surface-variant">
+              Este pago no registra bombonas solicitadas.
+            </p>
+          ) : (
+            solicitados.map((tipo) => (
+              <div key={tipo.key} className="rounded-lg bg-surface-container-lowest p-sm">
+                <p className="text-label-sm text-on-surface-variant">{tipo.label}</p>
+                <p className="text-headline-sm font-bold text-on-surface">
+                  {pago.bombonas?.[tipo.key] ?? 0}
+                </p>
+                <p className="text-label-sm text-on-surface-variant">
+                  {formatVES(pago.precios?.[tipo.key])} c/u
+                </p>
+              </div>
+            ))
+          )}
         </div>
       </section>
 
@@ -381,6 +402,7 @@ export default function PagoDetalleModal({
           pagoId={pagoId}
           comunidadNombre={comunidadNombre}
           onRevisionExitosa={onRevisionExitosa}
+          onClose={cerrarDetalle}
           onPreviewComprobante={setComprobantePreviewUrl}
         />
       </Modal>
