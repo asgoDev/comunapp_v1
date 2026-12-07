@@ -258,6 +258,8 @@ Los CRUD anteriores a Bombonas afectan un solo documento. Toda operación nueva 
 - Las mutaciones privadas de Bombonas exigen `Authorization: Bearer` aun cuando el resto del API permita fallback a cookie; el frontend conserva el access token en memoria y lo envía en ese header.
 - `GET jornada-activa` devuelve casas agrupadas por calle y el alta exige ambas claves, cerrando R-29.
 - `GET /bombonas/pagos` acepta `calle` con coincidencia exacta y `GET /bombonas/pagos/calles?jornadaId=` devuelve las calles con pagos de la jornada, deduplicadas y ordenadas; ambos aplican scoping de jefe y la segunda ruta se declara antes de `/pagos/:id`.
+- `PagoBombona.calle` es `String` opcional (`trim`, `maxlength 120`, `default null`) con índice `{ jornada: 1, calle: 1 }`. El campo existía en el servicio desde el inicio pero no en el esquema, así que Mongoose lo descartaba y el filtro por calle, `distinct("calle")` y el detalle nunca lo encontraban (R-39 resuelto el 2026-12-07). Los pagos anteriores no lo tienen guardado; `scripts/backfill-pago-calle.js` lo resuelve desde `Habitante` por `comunidad` + `numeroCasa`, es simulación por defecto y solo escribe con `--apply` cuando la calle es inequívoca.
+- `GET /bombonas/pagos/aprobados?jornadaId=&incluirPagos=true|false`: solo pagos `verificado`, scoping de jefe y `404 JORNADA_NOT_FOUND`. `incluirPagos` es un enum estricto de cadenas (el schema de query es `strict`) y por defecto no devuelve filas. `totales` sale de una agregación sobre **todos** los aprobados —nunca se recalcula en el cliente— y `pagos`, cuando se piden, va ordenado por `createdAt` ASC y capado a `PAGOS_APROBADOS_MAX` (2000) con la bandera `truncado`. La ruta se registra antes de `/pagos/:id`.
 - Riesgos residuales: el Buffer vive transitoriamente en memoria, no se incluye antivirus, la URL firmada puede compartirse durante 5 minutos, la compensación no puede garantizarse ante falla concurrente de Cloudinary y la limpieza requiere scheduler externo. El plan Free mide storage, transformaciones y bandwidth mediante créditos. Ver [`backend_api_guide.md`](./backend_api_guide.md) y [`documentacion/riesgos_pendientes.md`](./documentacion/riesgos_pendientes.md).
 
 ---
@@ -354,6 +356,7 @@ Variables de entorno usadas por el backend (solo nombres): `PORT`, `NODE_ENV`, `
 8. **Saneamiento de auditoría** solo cubre el nivel superior del body; un objeto anidado con `password` no se sanea. R-18.
 9. **Los listados no imponen un límite máximo** (excepto auditoría, 100). Un `limit` alto puede degradar el rendimiento. R-12.
 10. **Documentación base:** `backend_api_guide.md` y `README.md` fueron reescritos y sincronizados el 2026-11-04. Resuelto (R-21).
+11. **Mongoose `strict` descarta en silencio todo campo no declarado.** Un valor que el servicio escribe pero el esquema no declara desaparece sin error ni warning; así se perdió `calle` en `PagoBombona` durante meses (R-39), rompiendo el filtro por calle, `distinct` y el detalle. Antes de escribir un campo nuevo desde un servicio, declararlo en el esquema (con tipo, `trim`/`maxlength` y default) y añadir el índice que use la consulta. Los datos ya descartados no se recuperan por migración automática: hay que evaluar un backfill explícito y dry-run.
 
 ---
 

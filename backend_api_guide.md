@@ -2,7 +2,7 @@
 
 > **Contrato HTTP del backend.** La fuente de verdad es `backend/src/`; si esta guía y el código discrepan, prevalece el código y se corrige la guía.
 >
-> **Última actualización:** 2026-11-06.
+> **Última actualización:** 2026-12-07.
 > **Base URL:** `http://localhost:5000/api` según la convención del proxy de Vite. El servidor usa `PORT || 3000`; verifica el `.env` local. En producción, la URL la define `VITE_API_URL`.
 
 ---
@@ -867,7 +867,86 @@ La integración usa la subida firmada del SDK oficial y no usa `unsigned upload 
 - `GET /bombonas/pagos/:id/comprobante`: devuelve `{ "url": "<URL firmada>", "expiraEn": "<fecha ISO>" }` con `Cache-Control: private, no-store`; vence en 5 minutos. Solo admin global o jefe de esa comunidad. El cliente usa la URL firmada como `src` de una imagen dentro de un modal; no abre pestaña nueva ni fuerza descarga. La URL se firma sin `attachment` para permitir la visualización inline.
 - `PATCH /bombonas/pagos/:id/revision`: `{ "estado": "verificado" }` o `{ "estado": "rechazado", "motivoRechazo": "La referencia no coincide con el comprobante." }`. Solo pagos `pendiente`; repetir el mismo estado final es idempotente; intentar el estado opuesto responde `409 PAGO_YA_REVISADO`.
 
-### 10.5 Límites y errores relevantes
+**Objeto `pago` serializado** (lo devuelven `GET /pagos`, `GET /pagos/:id` y `GET /pagos/aprobados`):
+
+```json
+{
+  "_id": "64f0c2a1b2c3d4e5f6071829",
+  "jornada": "64f0c2a1b2c3d4e5f6071830",
+  "comunidad": "64f0c2a1b2c3d4e5f6071831",
+  "codigoSeguimiento": "PAGO-...",
+  "calle": "Principal",
+  "numeroCasa": "12",
+  "propietario": "Ana Perez",
+  "referencia": "REF-1234",
+  "bombonas": { "grande": 1, "mediana": 2, "pequena": 0 },
+  "precios": { "grande": 250, "mediana": 180, "pequena": 120 },
+  "total": 610,
+  "moneda": "VES",
+  "estado": "verificado",
+  "revisadoPor": "64f0c2a1b2c3d4e5f6071832",
+  "fechaRevision": "2026-12-07T12:00:00.000Z",
+  "motivoRechazo": null,
+  "comprobante": {
+    "contentType": "image/jpeg",
+    "size": 345678,
+    "disponible": true,
+    "expiraEn": "2027-02-05T12:00:00.000Z",
+    "eliminadoEn": null
+  },
+  "createdAt": "2026-12-07T11:58:00.000Z",
+  "updatedAt": "2026-12-07T12:00:00.000Z"
+}
+```
+
+`calle` es opcional y puede venir `null`: se declaró en el modelo el 2026-12-07 y los pagos anteriores no lo tienen persistido (R-39). Para esos registros heredados la UI muestra “calle no registrada”. El script `pnpm bombonas:backfill-calle` (`backend/scripts/backfill-pago-calle.js`) intenta resolver el valor desde `Habitante` por `comunidad` + `numeroCasa`; es simulación por defecto y solo escribe con `--apply` cuando la calle es inequívoca. No se ha ejecutado contra ninguna base de datos.
+
+### 10.5 Pagos aprobados y totales
+
+#### `GET /bombonas/pagos/aprobados`
+
+Devuelve los totales agregados de los pagos aprobados de una jornada y, opcionalmente, sus filas para exportación. Requiere `admin` o `JEFE_COMUNIDAD` de la comunidad de la jornada. Solo considera pagos con `estado: "verificado"`.
+
+**Query**
+
+| Parámetro | Requerido | Reglas |
+|---|---:|---|
+| `jornadaId` | Sí | ObjectId de 24 caracteres |
+| `incluirPagos` | No | Solo las cadenas `"true"` o `"false"`; por defecto `false` |
+
+El schema de query es `strict`: cualquier otro parámetro responde `400` de validación.
+
+**Respuesta 200**
+
+```json
+{
+  "pagos": [],
+  "totales": {
+    "cantidad": 12,
+    "totalCentavos": 123456,
+    "total": 1234.56,
+    "moneda": "VES",
+    "bombonas": { "grande": 3, "mediana": 5, "pequena": 2 }
+  },
+  "truncado": false
+}
+```
+
+- `totales` se calcula **siempre** con una agregación en el servidor sobre todos los aprobados de la jornada, independiente del tope de filas. El frontend nunca recalcula el monto ni la cantidad.
+- `pagos` solo se llena con `incluirPagos=true`; se ordena por `createdAt` ASC y se limita a `PAGOS_APROBADOS_MAX` (2000) filas. Cada elemento usa el mismo objeto `pago` de §10.4.
+- Con `incluirPagos=false` —el valor por defecto— la respuesta trae `pagos: []`: úsalo en el panel de totales para no descargar filas (R-09/R-12).
+- `truncado` es `true` cuando la cantidad agregada supera las 2000 filas; en ese caso `pagos` trae los 2000 aprobados más antiguos y `totales` sigue siendo completo.
+
+**Errores**
+
+- `400` de validación si falta `jornadaId`, no es ObjectId o llega un parámetro/valor no admitido.
+- `401` sin access token.
+- `403 FORBIDDEN` si un `JEFE_COMUNIDAD` pide una jornada de otra comunidad.
+- `404 JORNADA_NOT_FOUND` si la jornada no existe.
+
+**Scoping:** `admin` consulta cualquier jornada; `JEFE_COMUNIDAD` solo la de su comunidad, derivada de la base de datos. La ruta se declara **antes** de `/pagos/:id` para que `aprobados` no se interprete como un ObjectId (misma razón que `/pagos/calles`).
+
+### 10.6 Límites y errores relevantes
 
 - Límite específico: lectura pública 60/15 min por IP; registro 10/h por IP y 100/h por combinación comunidad/IP, además del limitador global de API. Respuesta `429 RATE_LIMITED`.
 - Multipart limita Content-Length a 5 MiB + 32 KiB, un archivo, ocho campos y nueve partes; se valida MIME, extensión y firma JPEG/PNG. Archivo grande → `413 FILE_TOO_LARGE`; tipo/firma inválidos → `415 INVALID_FILE_TYPE` / `INVALID_FILE_SIGNATURE`.
@@ -957,6 +1036,7 @@ backend/
 │   └── server.js
 ├── scripts/
 │   ├── seed.js
+│   ├── backfill-pago-calle.js
 │   └── cleanup-bombona-comprobantes.js
 ├── .env.example
 └── package.json

@@ -177,4 +177,4 @@ Tipos: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`, `perf`.
 1. `backend_api_guide.md` y `README.md` fueron reescritos y sincronizados el 2026-11-04. **Resuelto (R-21).**
 2. El registro de riesgos vive en [`documentacion/riesgos_pendientes.md`](../../documentacion/riesgos_pendientes.md); debe actualizarse al detectar o resolver un riesgo.
 3. No hay `walkthrough.md` ni bitácora histórica previa; la línea base del 2026-11-04 inicia el registro en `documentacion/implementado_*.md`.
-4. Existen suites acotadas con `node --test` y script `pnpm test` en ambas carpetas: backend 47/47 en 6 suites y frontend 32/32 en 8 suites (verificado el 2026-12-07). No hay lint. Al ampliar cobertura, registrar aquí el comando y el alcance cubierto.
+4. Existen suites acotadas con `node --test` y script `pnpm test` en ambas carpetas: backend 57/57 en 7 suites y frontend 43/43 en 10 suites (verificado el 2026-12-07). No hay lint. Al ampliar cobertura, registrar aquí el comando y el alcance cubierto.

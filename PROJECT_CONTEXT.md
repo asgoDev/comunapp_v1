@@ -2,7 +2,7 @@
 
 > Contexto global y sintetizado del proyecto. Debe mantenerse al día con cada cambio relevante de backend o frontend. Para detalles operativos, consultar [`AGENTS.md`](./AGENTS.md), [`conocimiento_back.md`](./conocimiento_back.md) y [`conocimiento_front.md`](./conocimiento_front.md).
 >
-> Última actualización: 2026-11-09.
+> Última actualización: 2026-12-07.
 
 ---
 
@@ -155,6 +155,7 @@ Base: `/api`. La URL exacta depende de `VITE_API_URL` / proxy de Vite y del `POR
 | PATCH | `/bombonas/jornadas/:id/cerrar` | `admin`, `JEFE_COMUNIDAD` | Cerrar jornada |
 | GET | `/bombonas/pagos` | `admin`, `JEFE_COMUNIDAD` | Consultar pagos con scoping; filtros estado/calle/búsqueda |
 | GET | `/bombonas/pagos/calles` | `admin`, `JEFE_COMUNIDAD` | Calles con pagos de una jornada, con scoping |
+| GET | `/bombonas/pagos/aprobados` | `admin`, `JEFE_COMUNIDAD` | Totales de pagos aprobados (`cantidad`, `totalCentavos`, `bombonas`); filas opcionales con `incluirPagos=true` (máx. 2000) |
 | GET | `/bombonas/pagos/:id` | `admin`, `JEFE_COMUNIDAD` | Detalle de pago |
 | GET | `/bombonas/pagos/:id/comprobante` | `admin`, `JEFE_COMUNIDAD` | URL firmada temporal para vista previa inline del comprobante |
 | PATCH | `/bombonas/pagos/:id/revision` | `admin`, `JEFE_COMUNIDAD` | Verificar o rechazar pago |
@@ -204,6 +205,9 @@ Base: `/api`. La URL exacta depende de `VITE_API_URL` / proxy de Vite y del `POR
 5. MongoDB guarda `secureUrl`, `publicId` y metadatos, nunca bytes. El alta actualiza jornada y pago en una transacción MongoDB; requiere replica set o clúster sharded.
 6. La visualización valida scoping y devuelve URL Cloudinary firmada por cinco minutos para mostrarse inline; no fuerza descarga. El job a 60 días es simulación por defecto; requiere `--apply` y scheduler externo para borrar recursos.
 7. En la UI administrativa (`/jornadas/bombonas`), `admin` selecciona comunidad y `JEFE_COMUNIDAD` queda fijo a la suya. La tabla solo lista pagos de la jornada activa; estado/calle/búsqueda se filtran en servidor. El detalle obtiene una URL firmada y muestra el comprobante en un modal ampliado, sin pestaña nueva ni descarga; permite verificar o rechazar con motivo. Cerrar la jornada deshabilita el formulario público y permite crear otra.
+8. El **total recaudado** y la cantidad de pagos aprobados se leen de `GET /bombonas/pagos/aprobados`, que agrega en el servidor los pagos `verificado` de la jornada; el frontend nunca los recalcula. La misma ruta, con `incluirPagos=true`, entrega hasta 2000 filas ordenadas por fecha para la exportación.
+9. La **exportación de aprobados** es un PDF generado en el navegador con `jspdf` + `jspdf-autotable` (A4 horizontal): enumeración, casa/calle, pagador, referencia, fecha de pago, bombonas por tipo, total y fila final `TOTAL`. Solo exporta pagos aprobados y las filas se piden a demanda al pulsar la acción; el panel de totales no las descarga.
+10. La **calle del pago** se persiste en `PagoBombona` desde el 2026-12-07 (R-39). Los pagos anteriores a esa fecha no la tienen guardada y se muestran como “calle no registrada”; el script `pnpm bombonas:backfill-calle` puede recuperarla de forma best-effort.
 
 ---
 
@@ -249,7 +253,7 @@ Base: `/api`. La URL exacta depende de `VITE_API_URL` / proxy de Vite y del `POR
 
 - Módulos funcionales: auth, usuarios, comunidades, habitantes (incluida carga masiva y PDF), dashboard, auditoría, perfil, Bombonas público y Jornadas/Bombonas administrativo. La ruta pública consulta el backend y envía pagos; el registro Cloudinary requiere configurar credenciales en el backend. La compresión de imágenes ocurre en el navegador; el backend sigue siendo autoritativo.
 - La estética usa Tailwind con tokens CSS y tres temas.
-- La vista administrativa `/jornadas/bombonas` consume el API real: jornada activa, creación/cierre, filtros server-side, detalle de pago, comprobante firmado visible en modal ampliado y revisión. Edición de precios e historial de jornadas son deuda registrada (R-34/R-35).
+- La vista administrativa `/jornadas/bombonas` consume el API real: jornada activa, creación/cierre, filtros server-side, detalle de pago, comprobante firmado visible en modal ampliado y revisión. Desde el 2026-12-07 muestra el total recaudado y la cantidad de aprobados (agregación del backend), exporta el listado de aprobados a PDF bajo demanda, filtra por calle con opciones reales y corrige el detalle (calle, solo tipos solicitados, cierre automático del modal). Edición de precios e historial de jornadas son deuda registrada (R-34/R-35/R-38).
 - Hay deudas de seguridad y documentación registradas en [`documentacion/riesgos_pendientes.md`](./documentacion/riesgos_pendientes.md) y resumidas en [`MEMORY.md`](./MEMORY.md). Las principales: CSRF, regex sin escapar y cobertura de tests incompleta. R-01 (scoping de comunidades), R-02 (rotación de refresh) y R-03 (tokens fuera de `localStorage`) quedaron resueltos el 2026-11-04.
 - `README.md` y `backend_api_guide.md` fueron reescritos y sincronizados el 2026-11-04.
 

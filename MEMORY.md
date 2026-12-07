@@ -1,7 +1,7 @@
 # MEMORY.md — ComunApp v1
 
 > Memoria inter-sprint. Actualizar al cerrar cada sprint o cambio relevante.
-> **Última actualización:** 2026-12-07 · Registro de riesgos sincronizado con el código (R-07, R-08, R-11 y R-37); sin cambios de código.
+> **Última actualización:** 2026-12-07 · Sprint Jornadas/Bombonas admin cerrado: total recaudado agregado en backend, exportación PDF de aprobados y corrección de la calle del pago (R-39); R-38 queda como deuda de producto para otro sprint.
 
 ---
 
@@ -19,7 +19,7 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 | `JEFE_COMUNIDAD` | Su comunidad; lectura de habitantes; gestiona `LIDER_CALLE` |
 | `LIDER_CALLE` | Su comunidad + su calle; CRUD de habitantes de su calle |
 
-## Estado actual (2026-11-16)
+## Estado actual (2026-12-07)
 
 - **Auth:** login por email/cédula, refresh con rotación atómica y `jti`, logout con blacklist, `/me`, cookies `httpOnly` + access token en body, rate limiting. El refresh solo viaja por cookie; el frontend mantiene el access en memoria (R-03 resuelto).
 - **Usuarios:** CRUD con scoping para `JEFE_COMUNIDAD` (solo `LIDER_CALLE` de su comunidad), soft delete, cédula inmutable.
@@ -28,8 +28,8 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - **Bombonas (backend):** jornadas por comunidad, una activa por comunidad, casas agrupadas por calle, precios en céntimos, registro idempotente y revisión. Comprobantes JPG/PNG a Cloudinary `authenticated`; Mongo guarda URL/metadatos, no bytes. Requiere Mongo replica set/sharded. Desde 2026-11-10 `GET /pagos` acepta filtro exacto `calle` y `GET /pagos/calles?jornadaId=` devuelve las calles de la jornada con scoping.
 - **Dashboard:** métricas por rol. **Auditoría:** logs de escritura (solo admin). **Perfil:** datos propios y cambio de contraseña.
 - **Frontend:** temas por variables CSS (`default`, `emerald`, `matrix`), layout responsive, TanStack Query, RHF+Zod, toasts y export PDF. Auth sin persistencia; la ruta pública Bombonas evita bootstrap de sesión, usa cliente sin Authorization, consume jornada real, agrupa calle/casa, optimiza JPG/PNG y envía con idempotencia.
-- **Jornadas/Bombonas admin:** nueva ruta `/jornadas/bombonas` protegida por `RoleRoute` (`admin`, `JEFE_COMUNIDAD`). Sidebar con grupo expandible; admin elige comunidad y jefe queda fijo a la suya. Crear/cerrar jornada en modales reutilizables, tarjeta de jornada con enlace público copiable, filtros server-side estado/calle/búsqueda, tabla paginada y detalle de pago con comprobante visible en modal ampliado y revisión. Precios solo lectura.
-- **Pruebas:** backend 47/47 (`pnpm test`); frontend 32/32 (`pnpm test` con Vite SSR) y `pnpm build` correcto (520 módulos). El usuario confirmó la subida real a Cloudinary; falta completar el flujo administrativo contra Mongo/backend. El build conserva warnings preexistentes de Browserslist/chunk.
+- **Jornadas/Bombonas admin:** nueva ruta `/jornadas/bombonas` protegida por `RoleRoute` (`admin`, `JEFE_COMUNIDAD`). Sidebar con grupo expandible; admin elige comunidad y jefe queda fijo a la suya. Crear/cerrar jornada en modales reutilizables, tarjeta de jornada con enlace público copiable, filtros server-side estado/calle/búsqueda, tabla paginada y detalle de pago con comprobante visible en modal ampliado y revisión. Desde 2026-12-07 muestra total recaudado y cantidad de aprobados con `totales` del backend (agregación, nunca recalculado en cliente), exporta el listado de aprobados a PDF bajo demanda (`jspdf` ya instalado), filtra por calle con opciones reales y corrige el detalle (calle, solo tipos solicitados, cierre automático del modal). Precios solo lectura.
+- **Pruebas:** backend 57/57 (`pnpm test`, 7 suites); frontend 43/43 (`pnpm test` con Vite SSR, 10 suites) y `pnpm build` correcto (521 módulos). El usuario confirmó la subida real a Cloudinary; falta el flujo administrativo completo contra Mongo/backend (exportación PDF real y decisión sobre el backfill de `calle`). El build conserva warnings preexistentes de Browserslist/chunk.
 
 ## Decisiones vigentes
 
@@ -42,7 +42,8 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - Rotación de refresh con `jti` único y consumo atómico en `TokenBlacklist`; el TTL fijo de 8 h exige que `JWT_REFRESH_EXPIRES` no sea mayor.
 - El refresh solo viaja por cookie `HttpOnly`; el frontend no persiste tokens. En iOS cross-site sin cookie se exige login al expirar el access token (decisión aprobada del usuario).
 - R-03 backend/frontend debe desplegarse en una sola ventana; el backend cookie-only no es compatible con el frontend anterior.
-- Jornadas/Bombonas admin: `admin` elige comunidad en la UI; `JEFE_COMUNIDAD` queda fijo a la suya y el payload de creación omite `comunidad` (el backend la deriva). Los precios se muestran en solo lectura; editar precios e historial quedan como deuda (R-34/R-35).
+- Jornadas/Bombonas admin: `admin` elige comunidad en la UI; `JEFE_COMUNIDAD` queda fijo a la suya y el payload de creación omite `comunidad` (el backend la deriva). Los precios se muestran en solo lectura; editar precios, historial de jornadas y constancia de aprobados al cerrar quedan como deuda (R-34/R-35/R-38).
+- Los totales de aprobados (`cantidad`, `totalCentavos`, `bombonas`) los calcula el backend por agregación; el cliente solo los pinta. La exportación pide filas con `incluirPagos=true` bajo acción del usuario y está capada a 2000 filas, sin afectar los totales.
 - Comprobante de Bombonas: la URL firmada se muestra inline en un modal ampliado; no se abre pestaña nueva ni se fuerza descarga. La firma omite `attachment` y conserva TTL de 5 minutos y scoping (R-30).
 - Las rutas nuevas usan `RoleRoute`; las guardas antiguas con toast en render no se refactorizaron en este sprint (R-07/R-36).
 - `backend_api_guide.md` y `README.md` fueron reescritos y sincronizados el 2026-11-04; la verdad sigue siendo el código.
@@ -58,7 +59,7 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - **R-05 (P1, integridad):** cédula de habitante sin índice único compuesto; riesgo de carrera.
 - **R-06 (P1, seguridad):** CSRF con cookies `sameSite: 'none'` y fallback de cookie.
 - **R-07 (P1, parcial):** `RoleRoute` ya existe y cubre `/jornadas/*`; las páginas antiguas conservan guardas locales con `toast.error` en render hasta migrarlas (R-36).
-- **R-08 (P1, parcial):** backend 47/47 (6 suites) y frontend 32/32 (8 suites) con `node --test`; faltan lint y pruebas HTTP/integración.
+- **R-08 (P1, parcial):** backend 57/57 (7 suites) y frontend 43/43 (10 suites) con `node --test`; faltan lint y pruebas HTTP/integración.
 - **R-09 (P2, rendimiento):** `HabitantesPage` usa `limit=9999` y pagina en cliente.
 - **R-10 (P2, contrato):** `/auth/login` devuelve `id`; `/auth/me` y los CRUD devuelven `_id`.
 - **R-11 a R-20:** contrato de auditoría, límites de paginación, modelo implícito, código muerto, configuración, idempotencia, errores de campo, sanitización anidada, revocación al cambiar contraseña y duplicados de comunidad. Ver registro.
@@ -79,6 +80,8 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - **R-35 (P2, producto):** historial de jornadas no tiene UI; el backend ya lista `activa=false`.
 - **R-36 (P3, UX/seguridad):** migrar las guardas antiguas de rol a `RoleRoute`; solo `/jornadas/*` la usa por ahora. Es la remediación pendiente de R-07.
 - **R-37 (P3, consistencia):** `loginSchema.password` exige mínimo 6 y `User`/creación exigen 8; no es vulnerabilidad, pero confunde y consume un `bcrypt.compare` inútil. Alinear requiere aprobación.
+- **R-38 (P2, producto):** al cerrar la jornada no queda un historial de pagos aprobados como constancia; diferido a un sprint separado (relacionado con R-35).
+- **R-39 (P2, integridad):** resuelto el 2026-12-07. `PagoBombona` no declaraba `calle` y Mongoose la descartaba por `strict`, rompiendo filtro, búsqueda y detalle; ahora es opcional con índice, pero los pagos históricos perdieron el valor.
 
 ## Próximos pasos recomendados
 
@@ -87,7 +90,7 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 3. Ampliar la suite de pruebas y añadir lint; paginación server-side (**R-09**, **R-12**).
 4. Resolver P2/P3 restantes según [`documentacion/riesgos_pendientes.md`](./documentacion/riesgos_pendientes.md).
 5. Configurar credenciales Cloudinary en backend y, cuando corresponda, scheduler para el cleanup (R-33). Antes de producción atender R-22, R-24, R-27, R-30/R-31 y confirmar consentimiento de Pago Móvil.
-6. Probar manualmente el flujo Jornadas/Bombonas con backend y Mongo reales: crear jornada, copiar enlace público, registrar pago, verificar/rechazar y cerrar jornada. Abordar R-34/R-35 cuando producto lo priorice.
+6. Probar manualmente el flujo Jornadas/Bombonas con backend y Mongo reales: crear jornada, copiar enlace público, registrar pago, verificar/rechazar, comprobar total recaudado y exportar el PDF de aprobados; decidir si se ejecuta `pnpm bombonas:backfill-calle --apply`. Abordar R-34/R-35/R-38 cuando producto lo priorice.
 
 ## Referencias
 

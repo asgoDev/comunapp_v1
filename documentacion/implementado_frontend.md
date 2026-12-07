@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-12-07 — Jornadas/Bombonas admin: total recaudado, PDF de aprobados y detalle de pago
+
+- **Objetivo:** mostrar el total recaudado de la jornada, exportar el listado de pagos aprobados y corregir el detalle de pago (calle, tipos solicitados y cierre del modal) y el filtro de calle.
+- **Archivos:** `frontend/src/hooks/useBombonaAdminQueries.js`; `frontend/src/services/bombonaAdminService.js`; `frontend/src/pages/Jornadas/JornadasBombonasPage.jsx`; `frontend/src/pages/Jornadas/components/PagosTable.jsx`; `frontend/src/pages/Jornadas/components/PagoDetalleModal.jsx`; `frontend/src/utils/bombonaAdmin.js`; `frontend/src/utils/bombonaAprobadosPdf.js` (nuevo); `frontend/test/bombonaAdmin.test.js`; `PROJECT_CONTEXT.md`; `conocimiento_front.md`; `MEMORY.md`; `documentacion/implementado_frontend.md`.
+- **Cambios:**
+  - `usePagosAprobados` es la consulta ligera de estadísticas: llama a `GET /bombonas/pagos/aprobados` sin `incluirPagos`, así que no descarga filas. El total recaudado y la cantidad de aprobados se pintan tal cual vienen en `totales` del backend; el cliente no los recalcula (R-09/R-12).
+  - La exportación pide las filas **a demanda** al pulsar la acción (`incluirPagos=true`), no en el render ni en el panel de totales. Con `truncado: true` el PDF avisa de que solo incluye las 2000 filas más antiguas.
+  - El PDF se genera con lo ya instalado (`jspdf` + `jspdf-autotable`, A4 horizontal; no se añadieron dependencias) desde `utils/bombonaAprobadosPdf.js`: columnas `#`, `Casa / Calle`, `Pagador`, `Referencia`, `Fecha de pago`, `Bombonas` con sub-columnas `Grande`/`Mediana`/`Pequeña`, `Total`, y una fila final `TOTAL`. Solo exporta pagos aprobados.
+  - Detalle de pago: la ubicación se renderiza con `formatUbicacion` y muestra “calle no registrada” en lugar de `undefined` para los pagos históricos; solo se muestran los tipos de bombona con cantidad mayor que cero; el modal se cierra automáticamente al confirmar la verificación o el rechazo.
+  - El filtro de calle ahora tiene opciones reales porque consume `GET /bombonas/pagos/calles`, que funciona al persistirse `calle` en el modelo (R-39).
+- **Verificación:** `cd frontend && pnpm test` → 43/43 OK en 10 suites; `cd frontend && pnpm build` → OK, 521 módulos, solo los warnings preexistentes de Browserslist y chunk.
+- **Riesgos / deudas:** el PDF vive en memoria del navegador y una jornada con más de 2000 aprobados se exporta truncada (los totales del backend siguen completos); los pagos anteriores al 2026-12-07 siguen sin calle hasta que se ejecute el backfill; falta prueba manual del flujo con comprobantes y datos reales.
+
+---
+
 ## 2026-11-16 — Bombonas: vista previa del comprobante en modal ampliado
 
 - **Objetivo:** reemplazar la apertura del comprobante en pestaña nueva por una vista previa ampliada dentro de la pantalla administrativa, sin forzar descarga.

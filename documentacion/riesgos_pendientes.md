@@ -2,7 +2,7 @@
 
 > **Backlog de remediación.** Cada riesgo detectado en el escaneo del 2026-11-04 tiene un ID estable, prioridad, ubicación, impacto y remediación propuesta. Al resolverlo, actualizar su estado y registrar la evidencia en [`documentacion/implementado_backend.md`](./implementado_backend.md) o [`documentacion/implementado_frontend.md`](./implementado_frontend.md).
 >
-> **Estado:** 2026-12-07 · R-01, R-02, R-03, R-21, R-23, R-26, R-29 y R-32 resueltos; R-07, R-08, R-22, R-24, R-25 y R-28 parcialmente mitigados; otros abiertos. R-34/R-35/R-36 registran deudas del módulo Jornadas/Bombonas admin. El 2026-12-07 se corrigieron las descripciones desactualizadas de R-07, R-08 y R-11 contra el código real y se registró R-37 (asimetría del mínimo de contraseña).
+> **Estado:** 2026-12-07 · R-01, R-02, R-03, R-21, R-23, R-26, R-29, R-32 y R-39 resueltos; R-07, R-08, R-22, R-24, R-25 y R-28 parcialmente mitigados; otros abiertos. R-34/R-35/R-36/R-38 registran deudas del módulo Jornadas/Bombonas admin. El 2026-12-07 se corrigieron las descripciones desactualizadas de R-07, R-08 y R-11 contra el código real, se registró R-37 (asimetría del mínimo de contraseña), se resolvió R-39 (la calle del pago no se persistía) y se registró R-38 (historial de aprobados al cerrar la jornada).
 
 ## Escala
 
@@ -56,6 +56,8 @@
 | **R-35** | P2 | Producto / frontend | La UI administrativa solo muestra la jornada activa; no hay historial de jornadas cerradas ni de sus pagos. | Imposible consultar cierres anteriores desde la interfaz. | Backend ya lista `activa=false`; futura ruta `/jornadas/bombonas/historial` con selector de jornada cerrada y tabla de pagos. | Abierto (fuera del sprint actual) |
 | **R-36** | P3 | UX / seguridad | Solo `/jornadas/*` usa `RoleRoute`; las páginas antiguas mantienen guardas duplicadas y algunas ejecutan `toast.error` durante el render. | Riesgo de olvidar una guarda y efectos secundarios en render (R-07). | Migrar gradualmente las páginas existentes a `RoleRoute` o a un helper equivalente; probar acceso por rol. | Abierto (mejora futura; es la remediación pendiente de R-07) |
 | **R-37** | P3 | Consistencia / validación | `loginSchema.password` exige mínimo 6 caracteres (`auth.validation.js`), mientras que `user.validation.js` y `User.password` exigen mínimo 8 (`minlength`). | Un login con contraseña de 6-7 caracteres pasa Zod y consume un `bcrypt.compare` que siempre fallará; la guía documenta 6 para login y 8 para creación, lo que invita a confundir ambas reglas. No es una vulnerabilidad: la comparación falla igual. | Alinear `loginSchema` con la regla de 8 o reducirlo a `min(1)` delegando el rechazo a bcrypt; documentar la decisión y añadir prueba de validación. Requiere aprobación por ser cambio de mensaje de error. | Abierto |
+| **R-38** | P2 | Producto / backend | Al cerrar una jornada no queda un historial consultable que conserve los pagos aprobados como constancia (`PATCH /bombonas/jornadas/:id/cerrar` solo marca `activa=false` y `pagosRegistrados`). Pedido del usuario: «al cerrar la jornada debe quedar un historial de pagos, solo pagos aprobados, que queden como constancia nada mas, pero para otro sprint». | Una vez cerrada la jornada, el registro de aprobados no tiene una vista de consulta ni un respaldo explícito de cierre; la evidencia vive solo en los documentos de `PagoBombona`. | Diferido a un sprint separado con spec propia. El backend ya lista jornadas con `activa=false` (`GET /bombonas/jornadas?activa=false`) y `GET /bombonas/pagos/aprobados` entrega los totales y las filas de una jornada, incluida una cerrada; falta el snapshot/constancia de cierre y su UI. Relacionado con R-35. | Abierto (deuda aprobada para el próximo sprint) |
+| **R-39** | P2 | Integridad de datos | `pagoBombonaSchema` (`pagoBombona.model.js`) no declaraba `calle`, aunque `bombona.service.js` sí la escribía al registrar el pago; Mongoose `strict` descartaba el valor en silencio. | El filtro de calle del listado (`GET /bombonas/pagos?calle=`), la búsqueda y el detalle de pago quedaban inservibles: `distinct("calle")` devolvía `[]` (filtro sin opciones) y el detalle mostraba `undefined` junto al número de casa. Los pagos anteriores al 2026-12-07 no tienen la calle almacenada. | Se declaró `calle` como string opcional (`trim`, `maxlength 120`, `default null`) y se añadió el índice `{ jornada: 1, calle: 1 }`. Los pagos históricos se muestran como “calle no registrada”; `pnpm bombonas:backfill-calle` (dry-run por defecto) recupera solo los casos inequívocos desde `Habitante` y **no se ha ejecutado** contra ninguna base de datos. | **Resuelto** (2026-12-07; pruebas de filtro, catálogo de calles y totales de aprobados en backend) |
 
 ---
 
@@ -89,7 +91,8 @@ Agrupar por módulo al planificar; no mezclar módulos completos en un mismo spr
 
 ### Fase 5 — Producto Jornadas/Bombonas (P2/P3)
 
-13. **R-34** (edición de precios), **R-35** (historial de jornadas) y **R-36** (migración de guardas a `RoleRoute`), cada uno en sprint separado.
+13. **R-34** (edición de precios), **R-35** (historial de jornadas), **R-38** (constancia de pagos aprobados al cerrar la jornada) y **R-36** (migración de guardas a `RoleRoute`), cada uno en sprint separado.
+14. **R-39** resuelto el 2026-12-07 en el modelo y en la exportación; queda pendiente decidir si se ejecuta el backfill de `calle` en producción.
 
 ---
 

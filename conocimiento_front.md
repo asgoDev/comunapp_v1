@@ -243,6 +243,7 @@ const { register, handleSubmit, reset, formState: { errors } } = useForm({
 
 - No abuses de `staleTime` alto si los datos cambian con frecuencia; los valores actuales son razonables para este dominio.
 - Evita `limit` gigantes; prefiere paginación del backend.
+- Las exportaciones de listados pesados se piden **a demanda**, detrás de una acción explícita del usuario, nunca en el render ni en el hook de estadísticas: `usePagosAprobados` pide solo totales y las filas se solicitan al exportar (`incluirPagos=true`, máx. 2000). Los totales agregados (monto, cantidad) siempre vienen del backend; no recalcularlos en el cliente (R-09/R-12).
 - No guardes datos derivados en Zustand si TanStack Query ya los provee.
 - `ReactQueryDevtools` está habilitado en desarrollo.
 - `authStore` no persiste estado: los datos de sesión viven en memoria y se restauran con la cookie de refresh.
