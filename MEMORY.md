@@ -81,7 +81,7 @@ Backend: `Route -> authenticate/authorize -> validate(Zod) -> Controller -> Serv
 - **R-36 (P3, UX/seguridad):** migrar las guardas antiguas de rol a `RoleRoute`; solo `/jornadas/*` la usa por ahora. Es la remediación pendiente de R-07.
 - **R-37 (P3, consistencia):** `loginSchema.password` exige mínimo 6 y `User`/creación exigen 8; no es vulnerabilidad, pero confunde y consume un `bcrypt.compare` inútil. Alinear requiere aprobación.
 - **R-38 (P2, producto):** al cerrar la jornada no queda un historial de pagos aprobados como constancia; diferido a un sprint separado (relacionado con R-35).
-- **R-39 (P2, integridad):** resuelto el 2026-12-07. `PagoBombona` no declaraba `calle` y Mongoose la descartaba por `strict`, rompiendo filtro, búsqueda y detalle; ahora es opcional con índice, pero los pagos históricos perdieron el valor.
+- **R-39 (P2, integridad):** resuelto el 2026-12-07. `PagoBombona` no declaraba `calle` y Mongoose la descartaba por `strict`, rompiendo filtro, búsqueda y detalle; ahora es opcional con índice, y los 9 pagos históricos sin calle se recuperaron con el backfill aplicado el 2026-12-07 (0 ambiguos).
 
 ## Próximos pasos recomendados
 
