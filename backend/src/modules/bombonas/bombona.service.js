@@ -688,6 +688,14 @@ class BombonaService {
     if (!payment) throw new AppError("Pago no encontrado.", 404, "PAGO_NOT_FOUND");
     this._assertCommunityScope(payment, manager);
 
+    // La constancia de aprobados se congela al cerrar la jornada: sobre una
+    // jornada cerrada no se acepta ninguna revisión, tampoco un reintento.
+    const jornada = await JornadaBombona.findById(payment.jornada).lean();
+    if (!jornada) throw new AppError("Jornada no encontrada.", 404, "JORNADA_NOT_FOUND");
+    if (!jornada.activa) {
+      throw new AppError("La jornada está cerrada y sus pagos ya no se pueden revisar.", 409, "JORNADA_CERRADA");
+    }
+
     if (payment.estado !== "pendiente") {
       if (payment.estado === data.estado) return serializePayment(payment);
       throw new AppError("El pago ya fue revisado y no se puede cambiar.", 409, "PAGO_YA_REVISADO");

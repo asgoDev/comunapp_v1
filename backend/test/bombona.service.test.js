@@ -776,3 +776,104 @@ describe("BombonaService — pagos aprobados con totales", () => {
     assert.ok(aprobados < detalle, `Orden de rutas inválido: ${paths.join(", ")}`);
   });
 });
+
+describe("BombonaService — revisión de pagos y congelación al cerrar la jornada", () => {
+  const pago = (overrides = {}) => ({
+    _id: new mongoose.Types.ObjectId("64f0c2a1b2c3d4e5f6071860"),
+    jornada: new mongoose.Types.ObjectId(JORNADA_ID),
+    comunidad: new mongoose.Types.ObjectId(COMUNIDAD_PROPIA),
+    codigoSeguimiento: "PAGO-REVISION",
+    calle: "Calle 2",
+    numeroCasa: "14",
+    propietario: "Ana Perez",
+    referencia: "ABC12345",
+    bombonas: { grande: 1, mediana: 0, pequena: 1 },
+    preciosCentavos: { grande: 25000, mediana: 18000, pequena: 12000 },
+    totalCentavos: 37000,
+    estado: "pendiente",
+    ...overrides,
+  });
+
+  const jornadaDe = (payment, activa) => ({
+    _id: new mongoose.Types.ObjectId(JORNADA_ID),
+    comunidad: payment.comunidad,
+    activa,
+  });
+
+  it("rechaza con 409 JORNADA_CERRADA un pago pendiente de una jornada cerrada sin intentar actualizarlo", async (t) => {
+    mockManager(t, managerAdmin);
+    const payment = pago();
+    t.mock.method(PagoBombona, "findById", () => queryChain(payment));
+    t.mock.method(JornadaBombona, "findById", () => queryChain(jornadaDe(payment, false)));
+    const update = t.mock.method(PagoBombona, "findOneAndUpdate", () => queryChain(payment));
+
+    await assert.rejects(
+      () => bombonaService.reviewPago(payment._id.toString(), { estado: "verificado" }, ADMIN_ID),
+      (error) =>
+        error.statusCode === 409 &&
+        error.code === "JORNADA_CERRADA" &&
+        /cerrada/.test(error.message),
+    );
+    assert.equal(update.mock.callCount(), 0);
+  });
+
+  it("rechaza con 409 JORNADA_CERRADA un pago ya verificado de una jornada cerrada antes de la idempotencia", async (t) => {
+    mockManager(t, managerAdmin);
+    const payment = pago({ estado: "verificado" });
+    t.mock.method(PagoBombona, "findById", () => queryChain(payment));
+    t.mock.method(JornadaBombona, "findById", () => queryChain(jornadaDe(payment, false)));
+    const update = t.mock.method(PagoBombona, "findOneAndUpdate", () => queryChain(payment));
+
+    await assert.rejects(
+      () => bombonaService.reviewPago(payment._id.toString(), { estado: "verificado" }, ADMIN_ID),
+      (error) => error.statusCode === 409 && error.code === "JORNADA_CERRADA",
+    );
+    assert.equal(update.mock.callCount(), 0);
+  });
+
+  it("responde 404 JORNADA_NOT_FOUND cuando la jornada del pago no existe", async (t) => {
+    mockManager(t, managerAdmin);
+    const payment = pago();
+    t.mock.method(PagoBombona, "findById", () => queryChain(payment));
+    t.mock.method(JornadaBombona, "findById", () => queryChain(null));
+    const update = t.mock.method(PagoBombona, "findOneAndUpdate", () => queryChain(payment));
+
+    await assert.rejects(
+      () => bombonaService.reviewPago(payment._id.toString(), { estado: "verificado" }, ADMIN_ID),
+      (error) => error.statusCode === 404 && error.code === "JORNADA_NOT_FOUND",
+    );
+    assert.equal(update.mock.callCount(), 0);
+  });
+
+  it("mantiene igual la revisión sobre una jornada activa (actualización, idempotencia y PAGO_YA_REVISADO)", async (t) => {
+    mockManager(t, managerAdmin);
+    const payment = pago();
+    const activa = { _id: new mongoose.Types.ObjectId(JORNADA_ID), comunidad: payment.comunidad, activa: true };
+    t.mock.method(JornadaBombona, "findById", () => queryChain(activa));
+    const update = t.mock.method(PagoBombona, "findOneAndUpdate", () =>
+      queryChain({ ...payment, estado: "verificado" }),
+    );
+
+    // pendiente -> verificado
+    t.mock.method(PagoBombona, "findById", () => queryChain(payment));
+    const verificado = await bombonaService.reviewPago(payment._id.toString(), { estado: "verificado" }, ADMIN_ID);
+    assert.equal(update.mock.callCount(), 1);
+    assert.equal(verificado.estado, "verificado");
+
+    // reintento idempotente: mismo estado devuelve el pago sin actualizar
+    const yaVerificado = pago({ estado: "verificado" });
+    t.mock.method(PagoBombona, "findById", () => queryChain(yaVerificado));
+    const reintento = await bombonaService.reviewPago(yaVerificado._id.toString(), { estado: "verificado" }, ADMIN_ID);
+    assert.equal(reintento.estado, "verificado");
+    assert.equal(update.mock.callCount(), 1);
+
+    // estado distinto: PAGO_YA_REVISADO
+    const rechazado = pago({ estado: "rechazado" });
+    t.mock.method(PagoBombona, "findById", () => queryChain(rechazado));
+    await assert.rejects(
+      () => bombonaService.reviewPago(rechazado._id.toString(), { estado: "verificado" }, ADMIN_ID),
+      (error) => error.statusCode === 409 && error.code === "PAGO_YA_REVISADO",
+    );
+    assert.equal(update.mock.callCount(), 1);
+  });
+});
