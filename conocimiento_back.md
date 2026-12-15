@@ -2,7 +2,7 @@
 
 > **Memoria de largo plazo del backend.** No es un changelog: registra decisiones, invariantes, contratos y trampas que un agente debe conocer antes de modificar el backend. El historial de cambios vive en [`documentacion/implementado_backend.md`](./documentacion/implementado_backend.md).
 >
-> Última revisión: 2026-11-06.
+> Última revisión: 2026-12-07.
 
 ---
 
@@ -260,6 +260,7 @@ Los CRUD anteriores a Bombonas afectan un solo documento. Toda operación nueva 
 - `GET /bombonas/pagos` acepta `calle` con coincidencia exacta y `GET /bombonas/pagos/calles?jornadaId=` devuelve las calles con pagos de la jornada, deduplicadas y ordenadas; ambos aplican scoping de jefe y la segunda ruta se declara antes de `/pagos/:id`.
 - `PagoBombona.calle` es `String` opcional (`trim`, `maxlength 120`, `default null`) con índice `{ jornada: 1, calle: 1 }`. El campo existía en el servicio desde el inicio pero no en el esquema, así que Mongoose lo descartaba y el filtro por calle, `distinct("calle")` y el detalle nunca lo encontraban (R-39 resuelto el 2026-12-07). Los pagos anteriores no lo tienen guardado; `scripts/backfill-pago-calle.js` lo resuelve desde `Habitante` por `comunidad` + `numeroCasa`, es simulación por defecto y solo escribe con `--apply` cuando la calle es inequívoca.
 - `GET /bombonas/pagos/aprobados?jornadaId=&incluirPagos=true|false`: solo pagos `verificado`, scoping de jefe y `404 JORNADA_NOT_FOUND`. `incluirPagos` es un enum estricto de cadenas (el schema de query es `strict`) y por defecto no devuelve filas. `totales` sale de una agregación sobre **todos** los aprobados —nunca se recalcula en el cliente— y `pagos`, cuando se piden, va ordenado por `createdAt` ASC y capado a `PAGOS_APROBADOS_MAX` (2000) con la bandera `truncado`. La ruta se registra antes de `/pagos/:id`.
+- **Una jornada cerrada rechaza cualquier revisión de sus pagos con `409 JORNADA_CERRADA`.** `reviewPago` carga la jornada del pago después del scoping de comunidad y, **antes** de la rama de idempotencia, rechaza todo intento si `jornada.activa === false` (mensaje «La jornada está cerrada y sus pagos ya no se pueden revisar.»); una jornada inexistente sigue respondiendo `404 JORNADA_NOT_FOUND`. El porqué: los pagos `verificado` ya son inmutables y cerrar debe congelar el conjunto de aprobados; sin ese chequeo, un pago `pendiente` de una jornada cerrada podía aprobarse después del cierre y alterar la constancia. Por eso la constancia es una **consulta** sobre los datos existentes (`GET /bombonas/pagos/aprobados` para totales y `GET /bombonas/pagos?jornadaId=&estado=verificado` para filas), nunca una colección ni un snapshot: duplicar el dato crearía dos verdades que sincronizar. Sobre una jornada activa la revisión no cambia (actualización, devolución idempotente del mismo estado y `409 PAGO_YA_REVISADO` para el estado opuesto). R-38 resuelto el 2026-12-07.
 - Riesgos residuales: el Buffer vive transitoriamente en memoria, no se incluye antivirus, la URL firmada puede compartirse durante 5 minutos, la compensación no puede garantizarse ante falla concurrente de Cloudinary y la limpieza requiere scheduler externo. El plan Free mide storage, transformaciones y bandwidth mediante créditos. Ver [`backend_api_guide.md`](./backend_api_guide.md) y [`documentacion/riesgos_pendientes.md`](./documentacion/riesgos_pendientes.md).
 
 ---

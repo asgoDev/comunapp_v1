@@ -158,7 +158,7 @@ Base: `/api`. La URL exacta depende de `VITE_API_URL` / proxy de Vite y del `POR
 | GET | `/bombonas/pagos/aprobados` | `admin`, `JEFE_COMUNIDAD` | Totales de pagos aprobados (`cantidad`, `totalCentavos`, `bombonas`); filas opcionales con `incluirPagos=true` (máx. 2000) |
 | GET | `/bombonas/pagos/:id` | `admin`, `JEFE_COMUNIDAD` | Detalle de pago |
 | GET | `/bombonas/pagos/:id/comprobante` | `admin`, `JEFE_COMUNIDAD` | URL firmada temporal para vista previa inline del comprobante |
-| PATCH | `/bombonas/pagos/:id/revision` | `admin`, `JEFE_COMUNIDAD` | Verificar o rechazar pago |
+| PATCH | `/bombonas/pagos/:id/revision` | `admin`, `JEFE_COMUNIDAD` | Verificar o rechazar pago; `409 JORNADA_CERRADA` si la jornada ya está cerrada |
 | GET | `/publico/bombonas/comunidades/:comunidadId/jornada-activa` | Público | Consultar precios, Pago Móvil y casas agrupadas por calle |
 | POST | `/publico/bombonas/comunidades/:comunidadId/pagos` | Público + rate limit/idempotencia | Registrar pago y comprobante |
 
@@ -208,6 +208,7 @@ Base: `/api`. La URL exacta depende de `VITE_API_URL` / proxy de Vite y del `POR
 8. El **total recaudado** y la cantidad de pagos aprobados se leen de `GET /bombonas/pagos/aprobados`, que agrega en el servidor los pagos `verificado` de la jornada; el frontend nunca los recalcula. La misma ruta, con `incluirPagos=true`, entrega hasta 2000 filas ordenadas por fecha para la exportación.
 9. La **exportación de aprobados** es un PDF generado en el navegador con `jspdf` + `jspdf-autotable` (A4 horizontal): enumeración, casa/calle, pagador, referencia, fecha de pago, bombonas por tipo, total y fila final `TOTAL`. Solo exporta pagos aprobados y las filas se piden a demanda al pulsar la acción; el panel de totales no las descarga.
 10. La **calle del pago** se persiste en `PagoBombona` desde el 2026-12-07 (R-39). Los pagos anteriores a esa fecha no la tienen guardada y se muestran como “calle no registrada”; el script `pnpm bombonas:backfill-calle` puede recuperarla de forma best-effort.
+11. La **constancia de aprobados** de una jornada cerrada es una consulta sobre los pagos existentes, no una colección nueva: al cerrar, `reviewPago` rechaza cualquier revisión de esa jornada con `409 JORNADA_CERRADA` (antes de la idempotencia), de modo que el conjunto de pagos `verificado` queda congelado. La UI de `/jornadas/bombonas/historial` lista solo los aprobados (totales con `GET /bombonas/pagos/aprobados` y filas con `GET /bombonas/pagos?estado=verificado`), reutiliza la exportación PDF bajo demanda y abre el detalle en solo lectura. Que el comprobante se purga a los 60 días no invalida la constancia.
 
 ---
 
@@ -231,6 +232,7 @@ Base: `/api`. La URL exacta depende de `VITE_API_URL` / proxy de Vite y del `POR
 | `/perfil` | Perfil | Todos |
 | `/jornadas` | Redirige a `/jornadas/bombonas` | `admin`, `JEFE_COMUNIDAD` |
 | `/jornadas/bombonas` | Jornadas y pagos de bombonas (administrativo) | `admin`, `JEFE_COMUNIDAD` |
+| `/jornadas/bombonas/historial` | Historial de pagos aprobados de jornadas cerradas (constancia) | `admin`, `JEFE_COMUNIDAD` |
 | `/publico/pago-bombonas/:comunidadId` | Formulario público conectado a la jornada de bombonas | Público |
 
 `ProtectedRoute` solo valida autenticación; cada página valida el rol. `RoleRoute` centraliza la guarda de `/jornadas/*` desde el 2026-11-10.
@@ -253,7 +255,7 @@ Base: `/api`. La URL exacta depende de `VITE_API_URL` / proxy de Vite y del `POR
 
 - Módulos funcionales: auth, usuarios, comunidades, habitantes (incluida carga masiva y PDF), dashboard, auditoría, perfil, Bombonas público y Jornadas/Bombonas administrativo. La ruta pública consulta el backend y envía pagos; el registro Cloudinary requiere configurar credenciales en el backend. La compresión de imágenes ocurre en el navegador; el backend sigue siendo autoritativo.
 - La estética usa Tailwind con tokens CSS y tres temas.
-- La vista administrativa `/jornadas/bombonas` consume el API real: jornada activa, creación/cierre, filtros server-side, detalle de pago, comprobante firmado visible en modal ampliado y revisión. Desde el 2026-12-07 muestra el total recaudado y la cantidad de aprobados (agregación del backend), exporta el listado de aprobados a PDF bajo demanda, filtra por calle con opciones reales y corrige el detalle (calle, solo tipos solicitados, cierre automático del modal). Edición de precios e historial de jornadas son deuda registrada (R-34/R-35/R-38).
+- La vista administrativa `/jornadas/bombonas` consume el API real: jornada activa, creación/cierre, filtros server-side, detalle de pago, comprobante firmado visible en modal ampliado y revisión. Desde el 2026-12-07 muestra el total recaudado y la cantidad de aprobados (agregación del backend), exporta el listado de aprobados a PDF bajo demanda, filtra por calle con opciones reales y corrige el detalle (calle, solo tipos solicitados, cierre automático del modal). El historial de jornadas cerradas con su constancia de aprobados vive en `/jornadas/bombonas/historial` (R-35/R-38 resueltos el 2026-12-07); la edición de precios sigue siendo deuda registrada (R-34).
 - Hay deudas de seguridad y documentación registradas en [`documentacion/riesgos_pendientes.md`](./documentacion/riesgos_pendientes.md) y resumidas en [`MEMORY.md`](./MEMORY.md). Las principales: CSRF, regex sin escapar y cobertura de tests incompleta. R-01 (scoping de comunidades), R-02 (rotación de refresh) y R-03 (tokens fuera de `localStorage`) quedaron resueltos el 2026-11-04.
 - `README.md` y `backend_api_guide.md` fueron reescritos y sincronizados el 2026-11-04.
 

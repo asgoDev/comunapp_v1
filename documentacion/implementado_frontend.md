@@ -5,6 +5,23 @@
 
 ---
 
+## 2026-12-07 — Jornadas/Bombonas: historial de jornadas cerradas con constancia de aprobados (R-38/R-35)
+
+- **Objetivo:** dar una vista de solo consulta a los pagos aprobados de una jornada cerrada, como constancia del cierre (S1/D3/D4 del sprint R-38), reutilizando los endpoints existentes.
+- **Archivos:** `frontend/src/App.jsx`; `frontend/src/components/layout/Sidebar.jsx`; `frontend/src/hooks/useBombonaAdminQueries.js`; `frontend/src/pages/Jornadas/JornadasHistorialPage.jsx` (nuevo); `frontend/src/pages/Jornadas/components/JornadaCerradaCard.jsx` (nuevo); `frontend/src/pages/Jornadas/components/PagoDetalleModal.jsx`; `frontend/src/pages/Jornadas/components/PagosTable.jsx`; `frontend/src/utils/bombonaAdmin.js`; `frontend/src/utils/bombonaAprobadosPdf.js`; `frontend/src/utils/bombonaErrors.js`; `frontend/test/bombonaAdmin.test.js`; `PROJECT_CONTEXT.md`; `conocimiento_front.md`; `MEMORY.md`; `documentacion/riesgos_pendientes.md`; `documentacion/implementado_frontend.md`; `odd/tasks/bombonas-historial-constancia.md`.
+- **Cambios:**
+  - Nueva ruta `/jornadas/bombonas/historial` bajo la misma guarda `RoleRoute` (`admin`, `JEFE_COMUNIDAD`) y nuevo hijo "Historial" en el grupo Jornadas del sidebar.
+  - `JornadasHistorialPage` con selector de jornada cerrada alimentado por `GET /bombonas/jornadas?activa=false` mediante el nuevo hook `useJornadasCerradas` (`limit: 50`, orden del backend de la más reciente a la más antigua y preselección automática de la última). `JornadaCerradaCard` resume el cierre con `buildJornadaCerradaLabel`.
+  - La vista muestra **solo** pagos aprobados: los totales y la cantidad salen de `GET /bombonas/pagos/aprobados?jornadaId=` (consulta de estadísticas, sin filas) y las filas de `GET /bombonas/pagos?jornadaId=&estado=verificado` (paginado en servidor). La exportación PDF se reutiliza bajo demanda con `incluirPagos=true`.
+  - `PagoDetalleModal` acepta `soloLectura`: oculta verificar/rechazar y muestra una nota de que la jornada está cerrada. Si detecta el comprobante purgado (`comprobante.disponible` / `comprobante.eliminadoEn`, helper `isComprobanteDisponible`), lo indica **antes** de pedir una URL firmada.
+  - Helpers nuevos en `utils/bombonaAdmin.js`: `buildJornadaCerradaLabel`, `buildJornadasCerradasParams` e `isComprobanteDisponible`. `JORNADA_CERRADA` se mapea a un mensaje en español en `bombonaErrors.js`.
+  - El encabezado del PDF anexa "· Cerrada el <fecha>" cuando la jornada tiene `fechaCierre`, de modo que el documento funciona como constancia.
+  - `PagosTable` acepta `emptyTitle`/`emptyMessage` opcionales; por defecto conserva los textos anteriores, así que la vista de jornada activa no cambia.
+- **Verificación:** `cd frontend && pnpm test` → 51/51 OK en 12 suites (casos nuevos de etiqueta de jornada cerrada, parámetros del selector, detalle en solo lectura, comprobante purgado y mensaje de `JORNADA_CERRADA`); `cd frontend && pnpm build` correcto. Falta prueba manual del flujo con backend y Mongo reales.
+- **Riesgos / deudas:** el historial es de solo consulta y no permite revisar pagos; el backend rechaza igualmente cualquier revisión con `409 JORNADA_CERRADA`. Los comprobantes purgados a los 60 días dejan de mostrarse pero el registro del pago permanece. R-35 y R-38 resueltos; R-34 (edición de precios) sigue abierto.
+
+---
+
 ## 2026-12-07 — Pago público: la casa no se marca en error y el mensaje no acusa al usuario
 
 - **Objetivo:** eliminar un error visible en el formulario público que aparecía bajo el selector de casa aun cuando el valor lo provee el sistema, y dejar de acusar al usuario por un dato que no escribe.

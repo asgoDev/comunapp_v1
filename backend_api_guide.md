@@ -865,7 +865,7 @@ La integración usa la subida firmada del SDK oficial y no usa `unsigned upload 
 - `GET /bombonas/pagos/calles?jornadaId=<id>`: devuelve las calles con pagos registrados en la jornada, únicas, sin vacíos y ordenadas alfabéticamente en español. Requiere `admin` o jefe de la comunidad de la jornada; un jefe de otra comunidad recibe `403 FORBIDDEN` y una jornada inexistente `404 JORNADA_NOT_FOUND`. Respuesta: `{ "calles": ["Avenida 1", "Calle 2", "Principal"] }`. La ruta se declara antes de `/pagos/:id` para que `calles` no se interprete como un ID.
 - `GET /bombonas/pagos/:id`: detalle sin URL de Cloudinary ni identificadores internos del asset.
 - `GET /bombonas/pagos/:id/comprobante`: devuelve `{ "url": "<URL firmada>", "expiraEn": "<fecha ISO>" }` con `Cache-Control: private, no-store`; vence en 5 minutos. Solo admin global o jefe de esa comunidad. El cliente usa la URL firmada como `src` de una imagen dentro de un modal; no abre pestaña nueva ni fuerza descarga. La URL se firma sin `attachment` para permitir la visualización inline.
-- `PATCH /bombonas/pagos/:id/revision`: `{ "estado": "verificado" }` o `{ "estado": "rechazado", "motivoRechazo": "La referencia no coincide con el comprobante." }`. Solo pagos `pendiente`; repetir el mismo estado final es idempotente; intentar el estado opuesto responde `409 PAGO_YA_REVISADO`.
+- `PATCH /bombonas/pagos/:id/revision`: `{ "estado": "verificado" }` o `{ "estado": "rechazado", "motivoRechazo": "La referencia no coincide con el comprobante." }`. Solo pagos `pendiente`; repetir el mismo estado final es idempotente; intentar el estado opuesto responde `409 PAGO_YA_REVISADO`. Si la jornada del pago está cerrada (`activa: false`) la revisión se rechaza con `409 JORNADA_CERRADA` (mensaje «La jornada está cerrada y sus pagos ya no se pueden revisar.»). Ese chequeo corre **antes** de la lógica de idempotencia, así que sobre una jornada cerrada tampoco se acepta un reintento del mismo estado; la jornada inexistente sigue respondiendo `404 JORNADA_NOT_FOUND`. La jornada se carga después del scoping de comunidad y el conjunto de aprobados queda congelado al cerrar.
 
 **Objeto `pago` serializado** (lo devuelven `GET /pagos`, `GET /pagos/:id` y `GET /pagos/aprobados`):
 
@@ -956,7 +956,7 @@ El schema de query es `strict`: cualquier otro parámetro responde `400` de vali
 - `404 JORNADA_NO_ACTIVA`, `JORNADA_NOT_FOUND`, `PAGO_NOT_FOUND`, `COMPROBANTE_NOT_FOUND`.
 - `503 CLOUDINARY_NOT_CONFIGURED`, `CLOUDINARY_UPLOAD_FAILED`, `CLOUDINARY_DOWNLOAD_FAILED`, `CLOUDINARY_DELETE_FAILED`, `PAYMENT_COMMIT_UNCONFIRMED`.
 - `500 INVALID_RETENTION_CONFIG` si `COMPROBANTE_RETENTION_DAYS` está fuera de 1–3650.
-- `409 JORNADA_ACTIVA_EXISTENTE`, `REFERENCIA_DUPLICADA`, `PAGO_IDEMPOTENCIA_CONFLICTO`, `PAGO_YA_REVISADO`, `PAGO_DUPLICADO`.
+- `409 JORNADA_ACTIVA_EXISTENTE`, `JORNADA_CERRADA`, `REFERENCIA_DUPLICADA`, `PAGO_IDEMPOTENCIA_CONFLICTO`, `PAGO_YA_REVISADO`, `PAGO_DUPLICADO`.
 
 Las escrituras administrativas quedan auditadas; datos de Pago Móvil, motivos y texto libre sensible se redactan antes de persistirse en auditoría. Los envíos públicos guardados forman su propio registro operacional y no se escribe el archivo ni la clave de idempotencia en logs. Si Cloudinary no está configurado, las operaciones de comprobante devuelven `503` sin fallback a MongoDB ni a URLs públicas.
 
@@ -1004,6 +1004,7 @@ Las escrituras administrativas quedan auditadas; datos de Pago Móvil, motivos y
 | 409 | `REFERENCIA_DUPLICADA` | Referencia usada en la jornada |
 | 409 | `PAGO_IDEMPOTENCIA_CONFLICTO` | UUID idempotente usado con otro payload |
 | 409 | `PAGO_YA_REVISADO` | Intento de cambiar una revisión final |
+| 409 | `JORNADA_CERRADA` | Revisión de un pago cuya jornada ya está cerrada (gana sobre `PAGO_YA_REVISADO`) |
 | 413 | `FILE_TOO_LARGE` / `REQUEST_TOO_LARGE` | Comprobante o multipart excede el límite |
 | 415 | `INVALID_FILE_TYPE` / `INVALID_FILE_SIGNATURE` | MIME, extensión o firma del archivo inválida |
 | 409 | — | Duplicado Mongo (`11000`) en cédula/email de usuario |

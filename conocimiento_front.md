@@ -2,7 +2,7 @@
 
 > **Memoria de largo plazo del frontend.** Registra decisiones, convenciones y trampas que un agente debe conocer antes de modificar la UI, los hooks, los formularios o la autenticación. El historial de cambios vive en [`documentacion/implementado_frontend.md`](./documentacion/implementado_frontend.md).
 >
-> Última revisión: 2026-11-10.
+> Última revisión: 2026-12-07.
 
 ---
 
@@ -71,6 +71,8 @@ Componente / Page
 | Pagos Bombonas | `['bombonas', 'admin', 'pagos', filters]` |
 | Detalle de pago | `['bombonas', 'admin', 'pago', id]` |
 | Calles de jornada | `['bombonas', 'admin', 'calles', jornadaId]` |
+| Jornadas cerradas | `['bombonas', 'admin', 'jornadas-cerradas', comunidadId]` |
+| Pagos aprobados (totales) | `['bombonas', 'admin', 'aprobados', jornadaId]` |
 
 - Las mutaciones invalidan `['<modulo>']` y, cuando aplica, `['<modulo>', 'detail', id]` y `['<modulo>', 'resumen', id]`.
 - En Bombonas administrativo las keys se centralizan en `bombonaAdminKeys` (`useBombonaAdminQueries.js`). Revisar pagos invalida el prefijo `['bombonas', 'admin', 'pagos']` para cubrir todas las combinaciones de filtros.
@@ -191,7 +193,7 @@ const { register, handleSubmit, reset, formState: { errors } } = useForm({
   - Dashboard: los tres roles.
   - Comunidades: `admin`, `JEFE_COMUNIDAD`.
   - Habitantes: los tres roles.
-  - Jornadas (grupo expandible): `admin`, `JEFE_COMUNIDAD`; contiene Bombonas (`/jornadas/bombonas`).
+  - Jornadas (grupo expandible): `admin`, `JEFE_COMUNIDAD`; contiene Bombonas (`/jornadas/bombonas`) e Historial (`/jornadas/bombonas/historial`).
   - Carga Masiva: `admin`.
   - Usuarios: `admin`, `JEFE_COMUNIDAD`.
   - Auditoría: `admin`.
@@ -218,7 +220,14 @@ const { register, handleSubmit, reset, formState: { errors } } = useForm({
 | Auditoría | `Auditoria/AuditoriaPage.jsx` | Filtros por módulo/acción/resultado/fechas; solo admin. |
 | Perfil | `Profile/ProfilePage.jsx` | Edición de datos y cambio de contraseña. |
 | Bombonas pública | `Publico/PagoBombonasPage.jsx` | Consulta jornada pública, selección calle/casa, compresión JPG/PNG y envío idempotente sin sesión. |
-| Jornadas / Bombonas admin | `Jornadas/JornadasBombonasPage.jsx` y `Jornadas/components/*` | `admin` elige comunidad; jefe queda fijo a la suya. Crear/cerrar jornada en modales, filtros server-side por estado/calle/búsqueda, detalle de pago con comprobante firmado visible en modal ampliado y revisión. |
+| Jornadas / Bombonas admin | `Jornadas/JornadasBombonasPage.jsx`, `Jornadas/JornadasHistorialPage.jsx` y `Jornadas/components/*` | `admin` elige comunidad; jefe queda fijo a la suya. Crear/cerrar jornada en modales, filtros server-side por estado/calle/búsqueda, detalle de pago con comprobante firmado visible en modal ampliado y revisión. `/jornadas/bombonas/historial` consulta la constancia de aprobados de una jornada cerrada. |
+
+### Jornadas/Bombonas: constancia de jornada cerrada
+
+- Las jornadas cerradas se consultan en `/jornadas/bombonas/historial` (misma guarda `RoleRoute` que `/jornadas/bombonas`). El selector se alimenta de `GET /bombonas/jornadas?activa=false` vía `useJornadasCerradas` (`limit: 50`, preselecciona la más reciente).
+- La vista muestra **solo** pagos aprobados: totales de `GET /bombonas/pagos/aprobados?jornadaId=` y filas de `GET /bombonas/pagos?jornadaId=&estado=verificado`; el PDF se pide bajo demanda con `incluirPagos=true`.
+- El detalle de pago se abre con `soloLectura`, que oculta verificar/rechazar y muestra una nota de jornada cerrada. El backend rechaza igual cualquier revisión con `409 JORNADA_CERRADA`.
+- Un comprobante purgado se detecta con `isComprobanteDisponible(comprobante)` (`comprobante.disponible` && !`comprobante.eliminadoEn`) **antes** de pedir una URL firmada; la constancia del pago no depende de la imagen.
 
 ### Habitantes: decisiones específicas
 
@@ -319,7 +328,7 @@ pnpm preview
 11. **Documentación base:** `README.md` fue reescrito y sincronizado el 2026-11-04. Resuelto (R-21).
 12. **Bombonas pública:** backend implementado; formulario ya conectado, pero necesita variables Cloudinary en el backend para que el registro real finalice. Ver R-24/R-30.
 13. **Edición de precios de jornada:** no existe endpoint ni botón funcional; la tarjeta solo informa que llegará en una próxima versión. Cerrar y crear otra jornada es el flujo actual (R-34).
-14. **Historial de jornadas:** el backend lista jornadas con `activa=false`, pero la UI administrativa solo muestra la activa; falta una vista de historial (R-35).
+14. **Historial de jornadas:** resuelto el 2026-12-07 en `/jornadas/bombonas/historial`, con constancia de pagos aprobados de jornadas cerradas (R-35/R-38).
 15. **Migración de guardas a `RoleRoute`:** solo `/jornadas/*` usa la guarda centralizada; las páginas antiguas mantienen lógica duplicada y toasts en render (R-07/R-36).
 
 ---

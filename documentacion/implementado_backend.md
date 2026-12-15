@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-12-07 — Bombonas: constancia de aprobados y congelación de revisiones al cerrar (R-38)
+
+- **Objetivo:** garantizar que el conjunto de pagos aprobados de una jornada quede fijo al cerrarla (S1/D1 del sprint R-38), para que la constancia de aprobados sea una consulta sobre datos existentes y no pueda alterarse después del cierre.
+- **Archivos:** `backend/src/modules/bombonas/bombona.service.js`; `backend/test/bombona.service.test.js`; `backend_api_guide.md`; `PROJECT_CONTEXT.md`; `conocimiento_back.md`; `MEMORY.md`; `documentacion/riesgos_pendientes.md`; `documentacion/implementado_backend.md`; `odd/tasks/bombonas-historial-constancia.md`.
+- **Cambios:**
+  - `reviewPago` carga la jornada del pago después del scoping de comunidad y, **antes** de la lógica de idempotencia, rechaza toda revisión sobre una jornada cerrada con `409 JORNADA_CERRADA` («La jornada está cerrada y sus pagos ya no se pueden revisar.»). Antes solo se bloqueaba cambiar un pago que ya había salido de `pendiente` (`409 PAGO_YA_REVISADO`), así que un pago pendiente de una jornada cerrada podía aprobarse después del cierre.
+  - El chequeo va antes de la rama idempotente: sobre una jornada cerrada tampoco se acepta un reintento del mismo estado final. Una jornada inexistente conserva `404 JORNADA_NOT_FOUND`.
+  - Las revisiones sobre una jornada activa no cambian: actualización, devolución idempotente del mismo estado y `409 PAGO_YA_REVISADO` para el estado opuesto.
+  - **Decisión registrada (D2):** no se crea colección ni snapshot de constancia. Los pagos `verificado` ya son inmutables y, con D1, el conjunto de aprobados queda congelado al cerrar, así que la constancia es una consulta sobre los datos existentes.
+- **Verificación:** `node --check` en los archivos tocados; `cd backend && pnpm test` → 61/61 OK en 8 suites, con casos nuevos de rechazo sobre jornada cerrada (incluido el reintento idempotente) y de regresión sobre jornada activa. No se ejecutó smoke HTTP contra Mongo real.
+- **Riesgos / deudas:** R-38 y R-35 quedan resueltos con este sprint. No hay copia histórica separada: si en el futuro se necesitara una constancia inmutable frente a cambios del modelo, habría que introducir un snapshot explícito. La revisión de pagos de una jornada cerrada queda deshabilitada para siempre por diseño.
+
+---
+
 ## 2026-12-07 — Bombonas: `calle` persistida, aprobados con totales y backfill
 
 - **Objetivo:** corregir la pérdida de la calle en los pagos de bombonas y exponer los totales de pagos aprobados que consume la vista administrativa, sin cambiar los contratos existentes de jornadas ni de revisión.
