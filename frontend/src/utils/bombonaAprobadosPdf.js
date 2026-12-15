@@ -139,8 +139,10 @@ export const exportAprobadosToPDF = ({
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
+  // En una jornada cerrada el documento es una constancia: lleva la fecha de cierre.
+  const cierre = jornada?.fechaCierre ? ` · Cerrada el ${formatFechaCorta(jornada.fechaCierre)}` : '';
   doc.text(
-    `Jornada del ${formatFechaCorta(jornada?.createdAt)} · Total recaudado: ${formatVES(totales?.total)}${truncado ? ' · Se listan los primeros 2000 pagos; los totales incluyen todos' : ''}`,
+    `Jornada del ${formatFechaCorta(jornada?.createdAt)}${cierre} · Total recaudado: ${formatVES(totales?.total)}${truncado ? ' · Se listan los primeros 2000 pagos; los totales incluyen todos' : ''}`,
     pageWidth / 2,
     34,
     { align: 'center' },

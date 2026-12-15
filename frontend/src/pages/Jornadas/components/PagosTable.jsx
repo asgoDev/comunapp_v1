@@ -31,6 +31,8 @@ export default function PagosTable({
   pagination = { page: 1, pages: 1, total: 0 },
   onPageChange,
   isEmpty,
+  emptyTitle = 'No hay pagos registrados',
+  emptyMessage = 'No hay pagos registrados con los filtros seleccionados.',
 }) {
   return (
     <div className="overflow-hidden rounded-xl border border-outline-variant/10 bg-surface-container-lowest shadow-sm">
@@ -55,9 +57,9 @@ export default function PagosTable({
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-outline-variant/10 text-outline">
               <Icon name="receipt_long" size="36px" />
             </div>
-            <h3 className="text-label-lg font-bold text-on-surface">No hay pagos registrados</h3>
+            <h3 className="text-label-lg font-bold text-on-surface">{emptyTitle}</h3>
             <p className="max-w-sm text-body-sm text-on-surface-variant">
-              No hay pagos registrados con los filtros seleccionados.
+              {emptyMessage}
             </p>
           </div>
         ) : (

@@ -22,6 +22,7 @@ import HabitantesBulkPage from './pages/Habitantes/HabitantesBulkPage';
 import ProfilePage from './pages/Profile/ProfilePage';
 import PagoBombonasPage from './pages/Publico/PagoBombonasPage';
 import JornadasBombonasPage from './pages/Jornadas/JornadasBombonasPage';
+import JornadasHistorialPage from './pages/Jornadas/JornadasHistorialPage';
 import { isPublicRoutePath } from './utils/routeAccess';
 
 
@@ -109,6 +110,7 @@ function App() {
           <Route element={<RoleRoute roles={['admin', 'JEFE_COMUNIDAD']} />}>
             <Route path="jornadas" element={<Navigate to="/jornadas/bombonas" replace />} />
             <Route path="jornadas/bombonas" element={<JornadasBombonasPage />} />
+            <Route path="jornadas/bombonas/historial" element={<JornadasHistorialPage />} />
           </Route>
         </Route>
       </Route>

@@ -14,6 +14,10 @@ let ESTADO_PAGO;
 let TIPOS_BOMBONA;
 let formatUbicacion;
 let tiposSolicitados;
+let buildJornadaCerradaLabel;
+let buildJornadasCerradasParams;
+let isComprobanteDisponible;
+let getBombonaErrorMessage;
 let crearJornadaSchema;
 let rechazarPagoSchema;
 let buildAprobadosReport;
@@ -78,6 +82,7 @@ before(async () => {
   const validationsModule = await vite.ssrLoadModule('/src/validations/bombonaAdmin.js');
   const aprobadosPdfModule = await vite.ssrLoadModule('/src/utils/bombonaAprobadosPdf.js');
   const currencyModule = await vite.ssrLoadModule('/src/utils/currency.js');
+  const errorsModule = await vite.ssrLoadModule('/src/utils/bombonaErrors.js');
 
   bombonaAdminService = serviceModule.bombonaAdminService;
   api = apiModule.default;
@@ -91,10 +96,14 @@ before(async () => {
     TIPOS_BOMBONA,
     formatUbicacion,
     tiposSolicitados,
+    buildJornadaCerradaLabel,
+    buildJornadasCerradasParams,
+    isComprobanteDisponible,
   } = utilsModule);
   ({ crearJornadaSchema, rechazarPagoSchema } = validationsModule);
   ({ buildAprobadosReport } = aprobadosPdfModule);
   ({ formatFechaCorta, formatVES } = currencyModule);
+  ({ getBombonaErrorMessage } = errorsModule);
 });
 
 after(async () => {
@@ -418,6 +427,104 @@ describe('Bombonas administrativas — servicio autenticado', () => {
       capturedConfig.headers?.Authorization || capturedConfig.headers?.get?.('Authorization');
     assert.equal(authorization, 'Bearer token-admin');
     assert.equal(capturedConfig.withCredentials, true);
+  });
+});
+
+describe('Bombonas administrativas — historial de jornadas cerradas', () => {
+  it('formatea la etiqueta de jornada cerrada con fecha de cierre y pagos registrados', () => {
+    const fechaCierre = '2026-12-07T14:30:00.000Z';
+    const label = buildJornadaCerradaLabel({
+      fechaCierre,
+      pagosRegistrados: 12,
+    });
+
+    assert.equal(label, `Cierre ${formatFechaCorta(fechaCierre)} · 12 pagos`);
+  });
+
+  it('tolera fechaCierre o pagosRegistrados ausentes sin imprimir undefined', () => {
+    const fechaCierre = '2026-12-07T14:30:00.000Z';
+    const sinFecha = buildJornadaCerradaLabel({ pagosRegistrados: 3 });
+    const sinPagos = buildJornadaCerradaLabel({ fechaCierre });
+    const vacia = buildJornadaCerradaLabel({});
+
+    for (const label of [sinFecha, sinPagos, vacia]) {
+      assert.equal(/undefined|NaN/.test(label), false, `etiqueta inválida: ${label}`);
+    }
+    assert.equal(sinFecha, `Cierre ${formatFechaCorta(null)} · 3 pagos`);
+    assert.equal(sinPagos, `Cierre ${formatFechaCorta(fechaCierre)} · 0 pagos`);
+    assert.equal(vacia, `Cierre ${formatFechaCorta(null)} · 0 pagos`);
+  });
+
+  it('usa singular cuando hay un solo pago y añade el motivo de cierre si existe', () => {
+    const fechaCierre = '2026-12-07T14:30:00.000Z';
+
+    assert.equal(
+      buildJornadaCerradaLabel({ fechaCierre, pagosRegistrados: 1 }),
+      `Cierre ${formatFechaCorta(fechaCierre)} · 1 pago`,
+    );
+    assert.equal(
+      buildJornadaCerradaLabel({
+        fechaCierre,
+        pagosRegistrados: 2,
+        motivoCierre: '  Culminó la entrega  ',
+      }),
+      `Cierre ${formatFechaCorta(fechaCierre)} · 2 pagos · Culminó la entrega`,
+    );
+  });
+
+  it('arma los parámetros de jornadas cerradas con activa "false" y la comunidad', () => {
+    assert.deepEqual(buildJornadasCerradasParams(COMUNIDAD_ID), {
+      comunidadId: COMUNIDAD_ID,
+      activa: 'false',
+      page: 1,
+      limit: 50,
+    });
+  });
+
+  it('consulta las jornadas cerradas enviando activa "false" y la comunidad', async (t) => {
+    resetAuth();
+    const previousAdapter = api.defaults.adapter;
+    t.after(() => { api.defaults.adapter = previousAdapter; });
+    let capturedConfig;
+    api.defaults.adapter = async (config) => {
+      capturedConfig = config;
+      return { data: { jornadas: [] }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+
+    await bombonaAdminService.listJornadas(buildJornadasCerradasParams(COMUNIDAD_ID));
+
+    assert.equal(capturedConfig.url, '/bombonas/jornadas');
+    assert.equal(capturedConfig.method, 'get');
+    assert.deepEqual(capturedConfig.params, {
+      comunidadId: COMUNIDAD_ID,
+      activa: 'false',
+      page: 1,
+      limit: 50,
+    });
+  });
+});
+
+describe('Bombonas administrativas — comprobante purgado y errores de revisión', () => {
+  it('considera no disponible el comprobante purgado o eliminado', () => {
+    assert.equal(isComprobanteDisponible({ disponible: true }), true);
+    assert.equal(isComprobanteDisponible({ disponible: false }), false);
+    assert.equal(
+      isComprobanteDisponible({
+        disponible: true,
+        eliminadoEn: '2026-12-05T00:00:00.000Z',
+      }),
+      false,
+    );
+    assert.equal(isComprobanteDisponible(undefined), false);
+  });
+
+  it('traduce JORNADA_CERRADA a un mensaje en español distinto del genérico', () => {
+    const message = getBombonaErrorMessage({
+      response: { status: 409, data: { code: 'JORNADA_CERRADA' } },
+    });
+
+    assert.match(message, /cerrada/i);
+    assert.equal(/No se pudo registrar la solicitud/.test(message), false);
   });
 });
 

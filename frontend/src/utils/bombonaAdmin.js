@@ -1,3 +1,5 @@
+import { formatFechaCorta } from './currency';
+
 /**
  * Catálogo único de presentaciones de bombonas.
  * La vista pública y la administrativa consumen esta misma fuente.
@@ -115,6 +117,41 @@ export const formatUbicacion = (pago) => {
   const casa = pago?.numeroCasa ?? '—';
   return calle ? `${calle} · Casa ${casa}` : `Casa ${casa} · calle no registrada`;
 };
+
+/**
+ * Parámetros server-side de GET /bombonas/jornadas para listar las jornadas
+ * cerradas de una comunidad (el backend las ordena de la más reciente a la más antigua).
+ * @param {string} comunidadId
+ * @returns {object}
+ */
+export const buildJornadasCerradasParams = (comunidadId) => ({
+  comunidadId,
+  activa: 'false',
+  page: 1,
+  limit: 50,
+});
+
+/**
+ * Etiqueta legible de una jornada cerrada para el selector del historial.
+ * Nunca imprime `undefined`: si falta la fecha o el conteo lo declara.
+ * @param {object} [jornada]
+ * @returns {string}
+ */
+export const buildJornadaCerradaLabel = (jornada = {}) => {
+  const fecha = formatFechaCorta(jornada?.fechaCierre);
+  const cantidad = Number(jornada?.pagosRegistrados) || 0;
+  const pagos = `${cantidad} ${cantidad === 1 ? 'pago' : 'pagos'}`;
+  const motivo = typeof jornada?.motivoCierre === 'string' ? jornada.motivoCierre.trim() : '';
+  return `Cierre ${fecha} · ${pagos}${motivo ? ` · ${motivo}` : ''}`;
+};
+
+/**
+ * Un comprobante solo puede firmarse si sigue disponible y no fue purgado.
+ * @param {{ disponible?: boolean, eliminadoEn?: string|Date|null }} [comprobante]
+ * @returns {boolean}
+ */
+export const isComprobanteDisponible = (comprobante) =>
+  Boolean(comprobante?.disponible) && !comprobante?.eliminadoEn;
 
 /**
  * Subconjunto del catálogo con cantidad solicitada mayor a cero, en orden de catálogo.

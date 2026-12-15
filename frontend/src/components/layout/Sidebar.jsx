@@ -17,6 +17,7 @@ const navigation = [
     roles: ['admin', 'JEFE_COMUNIDAD'],
     children: [
       { name: 'Bombonas', icon: 'propane_tank', path: '/jornadas/bombonas' },
+      { name: 'Historial', icon: 'history', path: '/jornadas/bombonas/historial' },
     ],
   },
   { name: 'Carga Masiva', icon: 'upload_file', path: '/habitantes/carga-masiva', roles: ['admin'] },
@@ -132,6 +133,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         <NavLink
                           key={child.path}
                           to={child.path}
+                          end
                           onClick={onClose}
                           className={linkClassName}
                         >

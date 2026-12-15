@@ -14,6 +14,7 @@ const API_MESSAGES = {
   REFERENCIA_DUPLICADA: 'Esta referencia ya fue registrada para la jornada.',
   CASA_NO_ENCONTRADA: 'La combinación de calle y casa ya no está disponible. Vuelva a seleccionarla.',
   PAGO_IDEMPOTENCIA_CONFLICTO: 'Este intento ya se procesó con otros datos. Revise la información antes de continuar.',
+  JORNADA_CERRADA: 'La jornada está cerrada; sus pagos ya no se pueden revisar.',
   RATE_LIMITED: 'Se alcanzó el límite de solicitudes. Espere un momento antes de reintentar.',
   CLOUDINARY_NOT_CONFIGURED: 'El servicio de comprobantes no está disponible temporalmente.',
   CLOUDINARY_UPLOAD_FAILED: 'No se pudo almacenar el comprobante. Sus datos se conservan para reintentar.',

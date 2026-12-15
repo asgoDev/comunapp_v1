@@ -6,7 +6,12 @@ import Button from '../../../components/ui/Button';
 import Icon from '../../../components/ui/Icon';
 import Modal from '../../../components/ui/Modal';
 import { useComprobanteUrl, usePago, useReviewPago } from '../../../hooks/useBombonaAdminQueries';
-import { ESTADO_PAGO, formatUbicacion, tiposSolicitados } from '../../../utils/bombonaAdmin';
+import {
+  ESTADO_PAGO,
+  formatUbicacion,
+  isComprobanteDisponible,
+  tiposSolicitados,
+} from '../../../utils/bombonaAdmin';
 import { getBombonaErrorMessage } from '../../../utils/bombonaErrors';
 import { formatFechaHora, formatVES } from '../../../utils/currency';
 import { rechazarPagoSchema } from '../../../validations/bombonaAdmin';
@@ -51,6 +56,7 @@ const EstadoBadge = ({ estado }) => {
 function PagoDetalleContenido({
   pagoId,
   comunidadNombre,
+  soloLectura = false,
   onRevisionExitosa,
   onClose,
   onPreviewComprobante,
@@ -93,6 +99,11 @@ function PagoDetalleContenido({
       refetch();
       return;
     }
+    if (error.response?.data?.code === 'JORNADA_CERRADA') {
+      toast.error(getBombonaErrorMessage(error));
+      refetch();
+      return;
+    }
     toast.error(
       error.response?.data?.message || 'No se pudo completar la revisión del pago.',
     );
@@ -126,6 +137,8 @@ function PagoDetalleContenido({
   };
 
   const verComprobante = async () => {
+    // No se pide una URL firmada si el comprobante ya fue purgado.
+    if (!isComprobanteDisponible(pago?.comprobante)) return;
     try {
       const data = await comprobanteUrl.mutateAsync(pagoId);
       if (!activeRef.current || pagoIdRef.current !== pagoId) return;
@@ -178,6 +191,7 @@ function PagoDetalleContenido({
     : 'Usuario autorizado';
 
   const solicitados = tiposSolicitados(pago);
+  const comprobanteDisponible = isComprobanteDisponible(pago.comprobante);
 
   return (
     <div className="space-y-lg">
@@ -188,6 +202,16 @@ function PagoDetalleContenido({
         </div>
         <EstadoBadge estado={pago.estado} />
       </div>
+
+      {soloLectura && (
+        <div className="flex items-start gap-xs rounded-lg border border-outline-variant/20 bg-surface-container-low p-sm text-label-sm text-on-surface-variant">
+          <Icon name="lock" size="18px" className="shrink-0" />
+          <p>
+            La jornada está cerrada: este pago se muestra solo como constancia y no admite
+            acciones de revisión.
+          </p>
+        </div>
+      )}
 
       <dl className="grid grid-cols-1 gap-md sm:grid-cols-2">
         <Dato label="Comunidad" value={pago.comunidad?.nombre || comunidadNombre} />
@@ -249,13 +273,13 @@ function PagoDetalleContenido({
           </h4>
           <span
             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-              pago.comprobante?.disponible
+              comprobanteDisponible
                 ? 'border-primary/20 bg-primary/10 text-primary'
                 : 'border-error/20 bg-error/10 text-error'
             }`}
           >
-            <Icon name={pago.comprobante?.disponible ? 'check_circle' : 'cancel'} size="14px" />
-            {pago.comprobante?.disponible ? 'Disponible' : 'No disponible'}
+            <Icon name={comprobanteDisponible ? 'check_circle' : 'cancel'} size="14px" />
+            {comprobanteDisponible ? 'Disponible' : 'No disponible'}
           </span>
         </div>
 
@@ -268,31 +292,33 @@ function PagoDetalleContenido({
           · {formatBytes(pago.comprobante?.size)}
         </p>
 
-        {pago.comprobante?.disponible ? (
-          <div className="mt-sm">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={verComprobante}
-              loading={comprobanteUrl.isPending}
-              disabled={comprobanteUrl.isPending}
-              icon={<Icon name="visibility" size="18px" />}
-            >
-              Ver comprobante
-            </Button>
-          </div>
+        {comprobanteDisponible ? (
+          <>
+            <div className="mt-sm">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={verComprobante}
+                loading={comprobanteUrl.isPending}
+                disabled={comprobanteUrl.isPending}
+                icon={<Icon name="visibility" size="18px" />}
+              >
+                Ver comprobante
+              </Button>
+            </div>
+            <p className="mt-xs text-label-sm text-on-surface-variant">
+              La imagen se carga mediante un enlace temporal que vence en 5 minutos.
+            </p>
+          </>
         ) : (
           <p className="mt-sm text-label-sm text-error">
-            El comprobante ya no está disponible para consulta.
+            El comprobante ya fue eliminado por retención y no está disponible para consulta. La
+            constancia del pago se conserva.
           </p>
         )}
-
-        <p className="mt-xs text-label-sm text-on-surface-variant">
-          La imagen se carga mediante un enlace temporal que vence en 5 minutos.
-        </p>
       </section>
 
-      {pago.estado === 'pendiente' && (
+      {!soloLectura && pago.estado === 'pendiente' && (
         <section className="space-y-md rounded-lg border border-outline-variant/15 bg-surface-container-low p-md">
           <h4 className="flex items-center gap-xs text-label-lg font-bold text-on-surface">
             <Icon name="rule" size="20px" className="text-primary" />
@@ -375,6 +401,7 @@ export default function PagoDetalleModal({
   onClose,
   pagoId,
   comunidadNombre,
+  soloLectura = false,
   onRevisionExitosa,
 }) {
   const [comprobantePreviewUrl, setComprobantePreviewUrl] = useState('');
@@ -401,6 +428,7 @@ export default function PagoDetalleModal({
         <PagoDetalleContenido
           pagoId={pagoId}
           comunidadNombre={comunidadNombre}
+          soloLectura={soloLectura}
           onRevisionExitosa={onRevisionExitosa}
           onClose={cerrarDetalle}
           onPreviewComprobante={setComprobantePreviewUrl}

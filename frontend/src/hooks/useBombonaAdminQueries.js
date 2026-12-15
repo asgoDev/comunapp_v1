@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { bombonaAdminService } from '../services/bombonaAdminService';
+import { buildJornadasCerradasParams } from '../utils/bombonaAdmin';
 
 export const bombonaAdminKeys = {
   jornadaActiva: (comunidadId) => ['bombonas', 'admin', 'jornada-activa', comunidadId],
+  jornadasCerradas: (comunidadId) => ['bombonas', 'admin', 'jornadas-cerradas', comunidadId],
   pagos: (filters) => ['bombonas', 'admin', 'pagos', filters],
   pago: (id) => ['bombonas', 'admin', 'pago', id],
   calles: (jornadaId) => ['bombonas', 'admin', 'calles', jornadaId],
@@ -28,6 +30,24 @@ export function useJornadaActiva(comunidadId) {
   });
 }
 
+/**
+ * Jornadas cerradas de una comunidad (`activa=false`), ordenadas de la más
+ * reciente a la más antigua. Alimenta el selector del historial de aprobados.
+ * @param {string} [comunidadId]
+ */
+export function useJornadasCerradas(comunidadId) {
+  return useQuery({
+    queryKey: bombonaAdminKeys.jornadasCerradas(comunidadId),
+    queryFn: () =>
+      bombonaAdminService
+        .listJornadas(buildJornadasCerradasParams(comunidadId))
+        .then((res) => res.data),
+    enabled: Boolean(comunidadId),
+    select: (data) => data.jornadas ?? [],
+    retry: retryAdminQuery,
+  });
+}
+
 export function useCreateJornada() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -49,6 +69,7 @@ export function useCloseJornada() {
         queryClient.invalidateQueries({
           queryKey: bombonaAdminKeys.jornadaActiva(variables.comunidadId),
         }),
+        queryClient.invalidateQueries({ queryKey: ['bombonas', 'admin', 'jornadas-cerradas'] }),
         queryClient.invalidateQueries({ queryKey: ['bombonas', 'admin', 'pagos'] }),
       ]);
     },
